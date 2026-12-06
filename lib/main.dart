@@ -1,3 +1,4 @@
+import 'features/streamx_admin/streamx_auth_wrapper.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -125,9 +126,9 @@ void main() async {
   // AppRoot opens storage and then builds the app's ProviderScope, which the
   // rule cannot see through.
   // ignore: riverpod_lint/missing_provider_scope
-  AppUtils.setRestartFunction(() => runApp(const AppRoot()));
+  AppUtils.setRestartFunction(() => runApp(StreamXAuthWrapper(child: const AppRoot())));
   // ignore: riverpod_lint/missing_provider_scope
-  runApp(const AppRoot());
+  runApp(StreamXAuthWrapper(child: const AppRoot());
 }
 
 class AppRoot extends StatefulWidget {

@@ -430,7 +430,7 @@ class StorageService {
   }
 
   bool isGithubProxyEnabled() {
-    return (_settingsBox.get('github_proxy_enabled', defaultValue: false)
+    return (_settingsBox.get('github_proxy_enabled', defaultValue: true)
             as bool?) ??
         false;
   }
@@ -441,7 +441,7 @@ class StorageService {
   }
 
   bool isIntroDbIntegrationEnabled() {
-    return (_settingsBox.get('introdb_integration_enabled', defaultValue: false)
+    return (_settingsBox.get('introdb_integration_enabled', defaultValue: true)
             as bool?) ??
         false;
   }
