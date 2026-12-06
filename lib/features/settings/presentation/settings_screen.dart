@@ -278,7 +278,7 @@ class SettingsScreen extends ConsumerWidget {
           subtitle: l10n.openSourceLicencesSubtitle,
           onTap: () => showLicensePage(
             context: context,
-            applicationName: 'SkyStream',
+            applicationName: 'StreamX Prime',
             applicationVersion: versionAsync.value,
             applicationLegalese: l10n.appLegalese,
           ),

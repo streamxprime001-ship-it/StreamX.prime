@@ -10,7 +10,7 @@ class AppLocalizationsJa extends AppLocalizations {
   AppLocalizationsJa([String locale = 'ja']) : super(locale);
 
   @override
-  String get appTitle => 'SkyStream';
+  String get appTitle => 'StreamX Prime';
 
   @override
   String get languageName => '日本語';
@@ -1972,7 +1972,7 @@ class AppLocalizationsJa extends AppLocalizations {
   String get cloudStream => 'CloudStream';
 
   @override
-  String get searchTagSkyStream => 'SkyStream';
+  String get searchTagSkyStream => 'StreamX Prime';
 
   @override
   String get searchTagStremio => 'Stremio';

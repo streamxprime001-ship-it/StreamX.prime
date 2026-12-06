@@ -10,7 +10,7 @@ class AppLocalizationsTr extends AppLocalizations {
   AppLocalizationsTr([String locale = 'tr']) : super(locale);
 
   @override
-  String get appTitle => 'SkyStream';
+  String get appTitle => 'StreamX Prime';
 
   @override
   String get languageName => 'Türkçe';
@@ -2009,7 +2009,7 @@ class AppLocalizationsTr extends AppLocalizations {
   String get cloudStream => 'CloudStream';
 
   @override
-  String get searchTagSkyStream => 'SkyStream';
+  String get searchTagSkyStream => 'StreamX Prime';
 
   @override
   String get searchTagStremio => 'Stremio';

@@ -35,7 +35,7 @@ class AppTheme {
         fontFamily,
       ], await rootBundle.loadString('assets/fonts/OFL.txt'));
       yield LicenseEntryWithLineBreaks(const <String>[
-        'SkyStream',
+        'StreamX Prime',
       ], await rootBundle.loadString('LICENSE'));
     });
   }

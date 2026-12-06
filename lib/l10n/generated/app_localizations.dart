@@ -180,7 +180,7 @@ abstract class AppLocalizations {
   /// No description provided for @appTitle.
   ///
   /// In en, this message translates to:
-  /// **'SkyStream'**
+  /// **'StreamX Prime'**
   String get appTitle;
 
   /// No description provided for @languageName.
@@ -3639,7 +3639,7 @@ abstract class AppLocalizations {
   /// Search: tag on a section of SkyStream extensions' results; the app's name, never translated.
   ///
   /// In en, this message translates to:
-  /// **'SkyStream'**
+  /// **'StreamX Prime'**
   String get searchTagSkyStream;
 
   /// Search: tag on a section of a Stremio add-on's results; a proper noun, never translated.
