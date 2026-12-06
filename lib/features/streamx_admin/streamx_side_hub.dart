@@ -16,7 +16,6 @@ class StreamXSideHubOverlay extends StatelessWidget {
       textDirection: TextDirection.ltr,
       children: [
         child,
-        // Right-edge Side Arrow Handle
         Positioned(
           right: 0,
           top: MediaQuery.of(context).size.height * 0.42,
@@ -85,7 +84,7 @@ class StreamXHubScreen extends StatefulWidget {
 
 class _StreamXHubScreenState extends State<StreamXHubScreen> {
   static const String _firebaseUrl = 'https://streamx-prime-default-rtdb.firebaseio.com';
-  int _selectedCategory = 0; // 0: Live TV, 1: Cartoons, 2: Music & Qawwali, 3: 18+ (Hidden)
+  int _selectedCategory = 0;
   bool _isFullscreen = false;
   bool _adultPinVerified = false;
   VlcPlayerController? _vlc;
