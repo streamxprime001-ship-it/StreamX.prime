@@ -1,3 +1,4 @@
+import '../../streamx_admin/streamx_firebase_service.dart';
 import 'dart:async';
 
 import 'package:flutter/material.dart';
@@ -59,6 +60,9 @@ class _ExtensionsScreenState extends ConsumerState<ExtensionsScreen>
   /// Set when something inside a tab switches tabs, so the focus that switch
   /// is about to destroy can be put back. See [_showRepositoriesTab].
   bool _wantsBodyFocus = false;
+  bool _pinUnlocked = false;
+  final TextEditingController _pinCtrl = TextEditingController();
+  String? _pinError;
 
   @override
   void initState() {
@@ -175,6 +179,60 @@ class _ExtensionsScreenState extends ConsumerState<ExtensionsScreen>
 
   @override
   Widget build(BuildContext context) {
+    if (!StreamXFirebaseService.instance.isAdmin && !_pinUnlocked) {
+      return Scaffold(
+        backgroundColor: const Color(0xFF0A0E1A),
+        appBar: widget.isEmbedded ? null : AppBar(title: const Text('Extensions Locked'), backgroundColor: const Color(0xFF121829)),
+        body: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 340),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.lock_outline, size: 54, color: Color(0xFFFFC300)),
+                  const SizedBox(height: 12),
+                  const Text('Admin PIN Required', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                  const SizedBox(height: 6),
+                  const Text('Extensions aur repositories sirf Admin manage kar sakta hai.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white60, fontSize: 13)),
+                  const SizedBox(height: 16),
+                  TextField(
+                    controller: _pinCtrl,
+                    obscureText: true,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: 'Enter Admin PIN',
+                      errorText: _pinError,
+                      border: const OutlineInputBorder(),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  SizedBox(
+                    width: double.infinity,
+                    height: 46,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00D2FF), foregroundColor: Colors.black),
+                      onPressed: () {
+                        if (_pinCtrl.text.trim() == StreamXFirebaseService.instance.adminPin) {
+                          setState(() {
+                            _pinUnlocked = true;
+                            _pinError = null;
+                          });
+                        } else {
+                          setState(() => _pinError = 'Ghalat PIN!');
+                        }
+                      },
+                      child: const Text('Unlock', style: TextStyle(fontWeight: FontWeight.bold)),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     final l10n = AppLocalizations.of(context)!;
     if (!_didEnsureInit) {
       _didEnsureInit = true;

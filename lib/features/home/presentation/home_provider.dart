@@ -54,26 +54,64 @@ class HomeData extends _$HomeData {
     state = const HomeLoading();
 
     final activeProvider = ref.read(activeProviderProvider);
-    if (activeProvider == null) {
+    final allProviders = ref.read(extensionManagerProvider);
+    if (activeProvider == null && allProviders.isEmpty) {
       state = const HomeNoProvider();
       return;
     }
 
-    // No reachability probe runs ahead of this: the request is the only honest
-    // signal, it reports its own failure a moment later, and a hardcoded public
-    // resolver is simply unreachable on networks that block one.
     try {
-      final items = await activeProvider.getHome();
-      if (!_isCurrent(token)) return;
-      // Nothing but empty rows while the site's check isn't cleared: the
-      // plugin turned the failure into nothing. Home shows the check instead,
-      // and fetches again once it clears.
-      final check = _unclearedCheck(activeProvider);
-      if (check != null && items.values.every((rows) => rows.isEmpty)) {
-        state = HomeError('${check.site} needs a check');
-        return;
+      final ordered = <SkyStreamProvider>[];
+      if (activeProvider != null) ordered.add(activeProvider);
+      for (final p in allProviders) {
+        if (!ordered.any((e) => e.name == p.name)) {
+          ordered.add(p);
+        }
       }
-      state = HomeSuccess(items);
+
+      final merged = <String, List<MultimediaItem>>{};
+      if (ordered.isNotEmpty) {
+        final firstItems = await ordered.first.getHome();
+        if (!_isCurrent(token)) return;
+        firstItems.forEach((k, v) {
+          if (v.isNotEmpty) merged[k] = v;
+        });
+        if (merged.isNotEmpty) {
+          state = HomeSuccess(Map<String, List<MultimediaItem>>.from(merged));
+        }
+      }
+
+      if (ordered.length > 1) {
+        final extra = ordered.skip(1).take(12).toList();
+        final batch = await Future.wait(
+          extra.map((p) async {
+            try {
+              final data = await p.getHome().timeout(const Duration(seconds: 12));
+              return MapEntry(p.name, data);
+            } catch (_) {
+              return MapEntry(p.name, <String, List<MultimediaItem>>{});
+            }
+          }),
+        );
+        if (!_isCurrent(token)) return;
+        for (final entry in batch) {
+          entry.value.forEach((k, v) {
+            if (v.isNotEmpty) {
+              final key = merged.containsKey(k) ? '${entry.key} • $k' : k;
+              merged[key] = v;
+            }
+          });
+        }
+      }
+
+      if (merged.isEmpty && activeProvider != null) {
+        final check = _unclearedCheck(activeProvider);
+        if (check != null) {
+          state = HomeError('${check.site} needs a check');
+          return;
+        }
+      }
+      state = HomeSuccess(merged);
     } catch (e) {
       if (!_isCurrent(token)) return;
       // A dead network must still reach the localized offline page rather than

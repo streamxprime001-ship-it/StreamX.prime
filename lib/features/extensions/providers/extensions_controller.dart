@@ -1,3 +1,5 @@
+import '../../streamx_admin/streamx_firebase_service.dart';
+import '../../streamx_admin/streamx_repos_config.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
@@ -134,7 +136,19 @@ class ExtensionsController extends _$ExtensionsController {
       // repositories used to wait for five round trips end to end - on the
       // Extensions screen that is five spinner-seconds they watch.
       final prefs = await SharedPreferences.getInstance();
-      final urls = prefs.getStringList(repoUrlsKey) ?? [];
+      final urls = List<String>.from(prefs.getStringList(repoUrlsKey) ?? []);
+    final allowedRepos = await StreamXAtoZRepos.getAllowedCloudStreamRepos();
+    final allow18 = StreamXFirebaseService.instance.canAccess18Plus;
+    if (!allow18) {
+      urls.removeWhere((u) => u.toLowerCase().contains('gizlikeyif') || u.toLowerCase().contains('18'));
+    }
+    for (final r in allowedRepos) {
+      final u = r['url'] ?? '';
+      if (u.isNotEmpty && !urls.contains(u)) {
+        urls.add(u);
+      }
+    }
+    await prefs.setStringList(repoUrlsKey, urls);
 
       final fetched = await Future.wait(
         urls.map((url) => _loadRepo(url, repositoryService)),

@@ -1,3 +1,4 @@
+import 'features/streamx_admin/streamx_side_hub.dart';
 import 'features/streamx_admin/streamx_auth_wrapper.dart';
 import 'dart:async';
 import 'dart:io';
@@ -588,7 +589,7 @@ class _MyAppState extends ConsumerState<MyApp> {
             // router to know it, so they sit together here - inside
             // `MaterialApp.router`'s builder, i.e. around the Navigator that
             // builds the player route.
-            result = UpdatePromptHost(child: M3ToastOverlay(child: result));
+            result = UpdatePromptHost(child: M3ToastOverlay(child: StreamXSideHubOverlay(child: result)));
 
             // Outermost, so every focus indicator in the app - the browsing
             // UI, the player chrome, dialogs and the toast host alike - reads

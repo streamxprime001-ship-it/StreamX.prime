@@ -84,30 +84,7 @@ class _StreamXAuthWrapperState extends State<StreamXAuthWrapper> {
         ),
       );
     }
-    if (_unlocked) {
-      return Stack(
-        textDirection: TextDirection.ltr,
-        children: [
-          widget.child,
-          if (StreamXFirebaseService.instance.isAdmin)
-            Positioned(
-              right: 14,
-              bottom: 86,
-              child: Builder(
-                builder: (ctx) => FloatingActionButton.small(
-                  heroTag: 'sx_admin_btn',
-                  backgroundColor: const Color(0xFFFFC300),
-                  foregroundColor: Colors.black,
-                  onPressed: () {
-                    Navigator.of(ctx).push(MaterialPageRoute(builder: (_) => const StreamXAdminPanel()));
-                  },
-                  child: const Icon(Icons.admin_panel_settings),
-                ),
-              ),
-            ),
-        ],
-      );
-    }
+    if (_unlocked) return widget.child;
 
     return MaterialApp(
       debugShowCheckedModeBanner: false,
