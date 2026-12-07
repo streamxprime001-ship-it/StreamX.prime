@@ -152,14 +152,14 @@ class _StreamXHubScreenState extends State<StreamXHubScreen> {
   Future<void> _playChannel(Map<String, String> ch) async {
     final old = _vlc;
     final ctrl = VlcPlayerController(
-      mediaSource: VlcMediaSource.network(Uri.parse(ch['url']!)),
+      mediaSource: VlcMediaSource(uri: Uri.parse(ch['url']!), isLive: true),
       autoPlay: true,
     );
     setState(() {
       _activeChannel = ch;
       _vlc = ctrl;
     });
-    await old?.dispose();
+    old?.dispose();
   }
 
   Future<void> _toggleFullscreen() async {

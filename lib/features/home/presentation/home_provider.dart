@@ -1,3 +1,4 @@
+import '../../../../core/domain/entity/multimedia_item.dart';
 import 'dart:async';
 import 'dart:io';
 
