@@ -1,3 +1,4 @@
+import '../../streamx_admin/streamx_firebase_service.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -244,55 +245,41 @@ class SettingsScreen extends ConsumerWidget {
     AsyncValue<String> versionAsync,
   ) {
     return SettingsGroup(
-      title: l10n.about,
+      title: 'About StreamX Prime',
       children: [
         SettingsTile(
-          icon: Icons.person_outline_rounded,
-          title: l10n.developer,
-          subtitle: l10n.developedBy('Akash'),
-          onTap: () => showDeveloperDialog(context),
+          icon: Icons.verified_user_rounded,
+          title: 'StreamX Prime v2.0',
+          subtitle: 'Official Edition — Developed by Tariq Ahmad',
+          onTap: () {},
         ),
         SettingsTile(
-          icon: Icons.forum_outlined,
-          title: l10n.discord,
-          subtitle: l10n.discordSubtitle,
+          icon: Icons.chat_rounded,
+          title: 'WhatsApp Support',
+          subtitle: '03296242076 (Tap to Contact)',
           onTap: () => launchUrl(
-            Uri.parse('https://discord.gg/73XGA8Mxn9'),
+            Uri.parse('https://wa.me/923296242076'),
             mode: LaunchMode.externalApplication,
           ),
         ),
         SettingsTile(
-          icon: Icons.send_rounded,
-          title: l10n.telegram,
-          subtitle: l10n.telegramSubtitle,
+          icon: Icons.email_rounded,
+          title: 'Official Email',
+          subtitle: 'streamx.prime001@gmail.com',
           onTap: () => launchUrl(
-            Uri.parse('https://t.me/+Ez5Vsv2pUUFjZmNl'),
+            Uri.parse('mailto:streamx.prime001@gmail.com'),
             mode: LaunchMode.externalApplication,
           ),
         ),
-        // GPL-3.0 asks an interactive program to show its legal notices. The
-        // page lists SkyStream's licence beside every dependency's.
         SettingsTile(
-          icon: Icons.gavel_rounded,
-          title: l10n.openSourceLicences,
-          subtitle: l10n.openSourceLicencesSubtitle,
-          onTap: () => showLicensePage(
-            context: context,
-            applicationName: 'StreamX Prime',
-            applicationVersion: versionAsync.value,
-            applicationLegalese: l10n.appLegalese,
-          ),
-        ),
-        SettingsTile(
-          icon: Icons.info_outline_rounded,
-          title: l10n.version,
-          subtitle: versionAsync.when(
-            data: (v) => v,
-            loading: () => l10n.loading,
-            error: (err, stack) => l10n.unknown,
-          ),
-          trailing: const SizedBox.shrink(),
+          icon: Icons.account_balance_wallet_rounded,
+          title: 'Subscription & EasyPaisa',
+          subtitle: 'TARIQ AHMAD — 03296242076',
           isLast: true,
+          onTap: () => launchUrl(
+            Uri.parse('https://wa.me/923296242076'),
+            mode: LaunchMode.externalApplication,
+          ),
         ),
       ],
     );

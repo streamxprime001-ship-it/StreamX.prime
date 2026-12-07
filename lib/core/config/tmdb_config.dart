@@ -30,7 +30,7 @@ class TmdbConfig {
     } else if (_nuvioApiKey.isNotEmpty) {
       return _nuvioApiKey;
     } else {
-      return buildTimeApiKey;
+      return buildTimeApiKey.isNotEmpty ? buildTimeApiKey : '439c478a771f35c05022f9feabcca01c';
     }
   }
 

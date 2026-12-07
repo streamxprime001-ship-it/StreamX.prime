@@ -37,7 +37,8 @@ class HomeData extends _$HomeData {
   HomeState build() {
     _fetchToken++;
     final activeProvider = ref.watch(activeProviderProvider);
-    if (activeProvider == null) {
+    final allExt = ref.watch(extensionManagerProvider);
+    if (activeProvider == null && allExt.isEmpty) {
       return const HomeNoProvider();
     }
     _watchChecks(activeProvider);
