@@ -77,7 +77,7 @@ void main() async {
 
   // The televisions that give a keyboard a session only for a text editor -
   // see android_text_editing.dart.
-  unawaited(installAndroidTextEditing());
+  unawaited(installAndroidTextEditing();
 
   // Cap Flutter's image cache. Default is 1000 entries / 100 MB which is too
   // generous for low-RAM TVs and even most phones — decoded TMDB posters fill
@@ -127,7 +127,7 @@ void main() async {
   // AppRoot opens storage and then builds the app's ProviderScope, which the
   // rule cannot see through.
   // ignore: riverpod_lint/missing_provider_scope
-  AppUtils.setRestartFunction(() => runApp(StreamXAuthWrapper(child: const AppRoot())));
+  AppUtils.setRestartFunction(() => runApp(StreamXAuthWrapper(child: const AppRoot()))));
   // ignore: riverpod_lint/missing_provider_scope
   runApp(StreamXAuthWrapper(child: const AppRoot());
 }
