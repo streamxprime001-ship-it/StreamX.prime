@@ -15,9 +15,8 @@ class StreamXAuthWrapper extends ConsumerStatefulWidget {
 
 class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
   bool _checking = true, _unlocked = false, _setup = false, _adminTab = false, _showDash = false, _busy = false;
-  String _status = 'login', _deviceId = '', _step = 'Preparing StreamX Prime Engine...';
+  String _status = 'login', _deviceId = '', _step = 'Preparing StreamX Prime...';
   double _progress = 0.0;
-
   final _nameCtrl = TextEditingController();
   final _aNameCtrl = TextEditingController(text: 'Tariq');
   final _aEmailCtrl = TextEditingController(text: 'streamx.prime001@gmail.com');
@@ -69,7 +68,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       if (!mounted) return;
       setState(() {
         _progress = (i + 1) / (_repos.length + 2);
-        _step = 'Syncing CloudStream, Stremio & Nuvio (${i + 1}/${_repos.length})...';
+        _step = 'Syncing Plugins (${i + 1}/${_repos.length})...';
       });
       try {
         await ctrl.addRepository(_repos[i]).timeout(const Duration(seconds: 8));
@@ -78,7 +77,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
     if (mounted) {
       setState(() {
         _progress = 0.88;
-        _step = 'Saving All A-to-Z Plugins Permanently...';
+        _step = 'Saving A-to-Z Plugins Permanently...';
       });
     }
     try {
@@ -98,7 +97,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
 
   Future<void> _loginCustomer() async {
     if (_nameCtrl.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter Name or Mobile Number')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter Name or Mobile')));
       return;
     }
     setState(() => _busy = true);
@@ -134,7 +133,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       });
       if (!done) _runSetup();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Invalid Admin Email or Password')));
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Invalid Admin Credentials')));
     }
   }
 
@@ -356,7 +355,6 @@ Email: streamx.prime001@gmail.com', style: TextStyle(color: Colors.white, fontSi
     );
   }
 }
-
 class StreamXAdminDashboardScreen extends StatefulWidget {
   final VoidCallback onClose;
   const StreamXAdminDashboardScreen({super.key, required this.onClose});
