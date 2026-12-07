@@ -1,7 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_vlc_player/flutter_vlc_player.dart';
+import 'package:vlc_player/vlc_player.dart';
 import 'streamx_firebase_service.dart';
 
 typedef StrMap = Map<String, String>;
@@ -78,7 +78,7 @@ class _StreamXSideHubOverlayState extends State<StreamXSideHubOverlay> with Widg
 
   Future<void> _play(StrMap ch) async {
     final old = _vlc;
-    final ctrl = VlcPlayerController(mediaSource: VlcMediaSource(uri: Uri.parse(ch['url']!), isLive: true), autoPlay: true);
+    final ctrl = VlcPlayerController(mediaSource: VlcMediaSource(uri: Uri.parse(ch['url']!)), autoPlay: true);
     setState(() { _active = ch; _vlc = ctrl; });
     old?.dispose();
   }

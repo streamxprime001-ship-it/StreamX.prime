@@ -41,7 +41,8 @@ class HomeData extends _$HomeData {
     if (activeProvider == null && allExt.isEmpty) {
       return const HomeNoProvider();
     }
-    _watchChecks(activeProvider);
+    final target = activeProvider ?? (allExt.isNotEmpty ? allExt.first : null);
+    if (target != null) _watchChecks(target);
 
     // Start initial fetch. The screen reads the start as it builds the wait,
     // before the fetch runs.
