@@ -90,7 +90,7 @@ class _StreamXHubScreenState extends State<StreamXHubScreen> {
   VlcPlayerController? _vlc;
   Map<String, String>? _activeChannel;
 
-  final Map<String, List<Map<String, String>> _channels = {
+  final Map<String, List<Map<String, String>>> _channels = {
     'livetv': [
       {'name': 'Geo News Live', 'cat': 'Pakistan News', 'url': 'https://jk3lz82elw79-hls-live.5centscdn.com/geonews/d0dbe915091d400bd8ee7f27f0791303.sdp/playlist.m3u8'},
       {'name': 'ARY News Live', 'cat': 'Pakistan News', 'url': 'https://arynews.tv/live/arynews.m3u8'},
