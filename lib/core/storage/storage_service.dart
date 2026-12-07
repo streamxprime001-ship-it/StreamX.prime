@@ -1,3 +1,4 @@
+import '../../features/streamx_admin/streamx_repos_config.dart';
 import 'package:crypto/crypto.dart';
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
@@ -816,6 +817,16 @@ class StorageService {
         savedNuvioEnabled = prefs.getBool('nuvio_enabled_v1');
         savedNuvioAutoUpdate = prefs.getBool('nuvio_auto_update_v1');
         savedStremioAddons = prefs.getStringList('stremio_addons_v2');
+    savedNuvioEnabled ??= true;
+    savedNuvioAutoUpdate ??= true;
+    savedNuvioRepos = <String>{
+      ...?savedNuvioRepos,
+      ...StreamXAtoZRepos.defaultNuvioRepos,
+    }.toList();
+    savedStremioAddons = <String>{
+      ...?savedStremioAddons,
+      ...StreamXAtoZRepos.defaultStremioAddons,
+    }.toList();
 
         for (final key in prefs.getKeys()) {
           if (key.startsWith('nuvio_scraper_settings_') ||
