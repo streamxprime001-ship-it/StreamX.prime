@@ -1,7 +1,5 @@
 import 'features/streamx_admin/streamx_auth_wrapper.dart';
 import 'features/streamx_admin/streamx_side_hub.dart';
-import 'features/streamx_admin/streamx_side_hub.dart';
-import 'features/streamx_admin/streamx_auth_wrapper.dart';
 import 'dart:async';
 import 'dart:io';
 
@@ -79,7 +77,7 @@ void main() async {
 
   // The televisions that give a keyboard a session only for a text editor -
   // see android_text_editing.dart.
-  unawaited(installAndroidTextEditing();
+  unawaited(installAndroidTextEditing());
 
   // Cap Flutter's image cache. Default is 1000 entries / 100 MB which is too
   // generous for low-RAM TVs and even most phones — decoded TMDB posters fill
@@ -129,9 +127,9 @@ void main() async {
   // AppRoot opens storage and then builds the app's ProviderScope, which the
   // rule cannot see through.
   // ignore: riverpod_lint/missing_provider_scope
-  AppUtils.setRestartFunction(() => runApp(StreamXAuthWrapper(child: const AppRoot()))));
+  AppUtils.setRestartFunction(() => runApp(StreamXAuthWrapper(child: const AppRoot())));
   // ignore: riverpod_lint/missing_provider_scope
-  runApp(StreamXAuthWrapper(child: const AppRoot());
+  runApp(StreamXAuthWrapper(child: const AppRoot()));
 }
 
 class AppRoot extends StatefulWidget {
@@ -534,7 +532,7 @@ class _MyAppState extends ConsumerState<MyApp> {
           scaffoldMessengerKey: ref
               .read(notificationServiceProvider)
               .messengerKey,
-          title: 'StreamX Prime',
+          title: 'SkyStream',
           debugShowCheckedModeBanner: false,
           themeMode: themeMode,
           theme: lightDynamic != null
@@ -616,7 +614,7 @@ class _MyAppState extends ConsumerState<MyApp> {
           rootWidget = PlatformMenuBar(
             menus: <PlatformMenuItem>[
               PlatformMenu(
-                label: 'StreamX Prime',
+                label: 'SkyStream',
                 menus: <PlatformMenuItem>[
                   if (PlatformProvidedMenuItem.hasMenu(
                     PlatformProvidedMenuItemType.about,

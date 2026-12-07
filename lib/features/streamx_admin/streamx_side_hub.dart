@@ -129,7 +129,7 @@ class _StreamXHubScreenState extends State<StreamXHubScreen> {
         setState(() {
           for (final key in ['livetv', 'cartoons', 'music', 'adult']) {
             if (data[key] is Map) {
-              final items = >[];
+              final items = <Map<String, String>>[];
               (data[key] as Map).forEach((_, v) {
                 if (v is Map && (v['url'] ?? '').toString().startsWith('http')) {
                   items.add({
