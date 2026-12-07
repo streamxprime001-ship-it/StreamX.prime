@@ -5,7 +5,7 @@ class StreamXAtoZRepos {
   static const String firebaseUrl = 'https://streamx-prime-default-rtdb.firebaseio.com';
 
   /// 1. A-to-Z CloudStream Repositories (Hindi/Urdu, Movies, Dramas, Live Sports, Anime)
-  static const List> defaultCloudStreamRepos = [
+  static const List<Map<String, String>> defaultCloudStreamRepos = [
     {
       'name': 'CSX Mega Repo (Hindi & Global)',
       'url': 'https://raw.githubusercontent.com/SaurabhKaperwan/CSX/builds/repo.json',
@@ -51,9 +51,9 @@ class StreamXAtoZRepos {
     'https://raw.githubusercontent.com/tapframe/nuvio-providers/main/manifest.json',
   ];
 
-  static Future<List>> getAllowedCloudStreamRepos() async {
+  static Future<List<Map<String, String>>> getAllowedCloudStreamRepos() async {
     final allow18 = StreamXFirebaseService.instance.canAccess18Plus;
-    final list = >[];
+    final list = <Map<String, String>>[];
 
     for (final repo in defaultCloudStreamRepos) {
       if (repo['is18Plus'] == 'true' && !allow18) continue;

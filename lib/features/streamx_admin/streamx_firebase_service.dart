@@ -56,7 +56,7 @@ class StreamXFirebaseService {
     await loadGlobalConfig();
   }
 
-  Future> loginOrRegister({
+  Future<Map<String, dynamic>> loginOrRegister({
     required String email,
     required String password,
     String name = '',
@@ -147,7 +147,7 @@ class StreamXFirebaseService {
     return {'ok': true, 'user': user};
   }
 
-  Future>> fetchAllUsers() async {
+  Future<List<Map<String, dynamic>>> fetchAllUsers() async {
     final res = await _dio.get('$baseUrl/users.json');
     if (res.data is! Map) return {};
     final raw = Map<String, dynamic>.from(res.data);
