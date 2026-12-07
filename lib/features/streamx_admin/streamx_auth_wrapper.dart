@@ -362,7 +362,13 @@ class StreamXAdminDashboardScreen extends StatefulWidget {
 
 class _StreamXAdminDashboardScreenState extends State<StreamXAdminDashboardScreen> {
   UsersMap _users = {};
-  bool _loading = true;
+  bool _loading = true, _showReset = false, _editAdult = false;
+  String? _editId;
+  String _editStatus = 'active';
+  final _daysCtrl = TextEditingController(text: '30');
+  final _priceCtrl = TextEditingController(text: '500');
+  final _passCtrl = TextEditingController();
+  final _pinCtrl = TextEditingController();
 
   @override
   void initState() {
@@ -375,94 +381,22 @@ class _StreamXAdminDashboardScreenState extends State<StreamXAdminDashboardScree
     await StreamXFirebaseService.instance.loadConfig();
     final u = await StreamXFirebaseService.instance.fetchAllUsers();
     if (!mounted) return;
-    setState(() {
-      _users = u;
-      _loading = false;
-    });
+    setState(() { _users = u; _loading = false; });
   }
 
-  void _editUser(String id, JsonMap u) {
-    final daysCtrl = TextEditingController(text: '${u['packageDays'] ?? 30}');
-    final priceCtrl = TextEditingController(text: '${u['packagePrice'] ?? 500}');
-    bool adult = u['adultEnabled'] == true;
-    String st = '${u['status'] ?? 'active'}';
-    showDialog(
-      context: context,
-      builder: (ctx) => StatefulBuilder(
-        builder: (ctx, setSt) => AlertDialog(
-          backgroundColor: const Color(0xFF121D3D),
-          title: Text('Manage: ${u['name'] ?? id}', style: const TextStyle(color: Colors.white)),
-          content: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                TextField(controller: daysCtrl, keyboardType: TextInputType.number, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'Package Days (30, 90, 365)')),
-                TextField(controller: priceCtrl, keyboardType: TextInputType.number, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'Package Fee (PKR)')),
-                DropdownButtonFormField<String>(
-                  value: ['active', 'pending', 'blocked'].contains(st) ? st : 'active',
-                  dropdownColor: const Color(0xFF121D3D),
-                  style: const TextStyle(color: Colors.white),
-                  items: const [
-                    DropdownMenuItem(value: 'active', child: Text('Active')),
-                    DropdownMenuItem(value: 'pending', child: Text('Pending')),
-                    DropdownMenuItem(value: 'blocked', child: Text('Blocked')),
-                  ],
-                  onChanged: (v) => setSt(() => st = v ?? 'active'),
-                ),
-                SwitchListTile(title: const Text('Allow 18+ VIP', style: TextStyle(color: Colors.white)), value: adult, onChanged: (v) => setSt(() => adult = v)),
-              ],
-            ),
-          ),
-          actions: [
-            TextButton(
-              onPressed: () async {
-                await StreamXFirebaseService.instance.deleteUser(id);
-                if (ctx.mounted) Navigator.pop(ctx);
-                _reload();
-              },
-              child: const Text('Delete', style: TextStyle(color: Colors.redAccent)),
-            ),
-            ElevatedButton(
-              onPressed: () async {
-                await StreamXFirebaseService.instance.updateUserPackage(id, status: st, days: int.tryParse(daysCtrl.text) ?? 30, pricePkr: int.tryParse(priceCtrl.text) ?? 0, adultEnabled: adult);
-                if (ctx.mounted) Navigator.pop(ctx);
-                _reload();
-              },
-              child: const Text('Save'),
-            ),
-          ],
-        ),
-      ),
-    );
+  void _openEdit(String id, JsonMap u) {
+    _daysCtrl.text = '${u['packageDays'] ?? 30}';
+    _priceCtrl.text = '${u['packagePrice'] ?? 500}';
+    _editAdult = u['adultEnabled'] == true;
+    final st = '${u['status'] ?? 'active'}';
+    _editStatus = ['active', 'pending', 'blocked'].contains(st) ? st : 'active';
+    setState(() { _editId = id; _showReset = false; });
   }
 
-  void _resetPass() {
-    final pCtrl = TextEditingController(text: StreamXFirebaseService.instance.adminPass);
-    final pinCtrl = TextEditingController(text: StreamXFirebaseService.instance.adminPin);
-    showDialog(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF121D3D),
-        title: const Text('Reset Admin Password & PIN', style: TextStyle(color: Colors.white)),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(controller: pCtrl, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'New Password')),
-            TextField(controller: pinCtrl, keyboardType: TextInputType.number, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'New VIP PIN')),
-          ],
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
-          ElevatedButton(
-            onPressed: () async {
-              await StreamXFirebaseService.instance.updateAdminCredentials(newPass: pCtrl.text, newPin: pinCtrl.text);
-              if (ctx.mounted) Navigator.pop(ctx);
-            },
-            child: const Text('Update'),
-          ),
-        ],
-      ),
-    );
+  void _openReset() {
+    _passCtrl.text = StreamXFirebaseService.instance.adminPass;
+    _pinCtrl.text = StreamXFirebaseService.instance.adminPin;
+    setState(() { _showReset = true; _editId = null; });
   }
 
   @override
@@ -479,71 +413,59 @@ class _StreamXAdminDashboardScreenState extends State<StreamXAdminDashboardScree
         backgroundColor: const Color(0xFF121D3D),
         title: const Text('Tariq Admin Panel', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
         actions: [
-          IconButton(onPressed: _resetPass, icon: const Icon(Icons.key, color: Color(0xFFFFC400))),
+          IconButton(onPressed: _openReset, icon: const Icon(Icons.key, color: Color(0xFFFFC400))),
           IconButton(onPressed: _reload, icon: const Icon(Icons.refresh, color: Colors.white)),
           TextButton(onPressed: widget.onClose, child: const Text('Open App', style: TextStyle(color: Color(0xFF00E5FF), fontWeight: FontWeight.bold))),
         ],
       ),
-      body: _loading
-          ? const Center(child: CircularProgressIndicator())
-          : ListView(
-              padding: const EdgeInsets.all(14),
-              children: [
-                Row(
-                  children: [
-                    _card('Users', '${_users.length}', const Color(0xFF00E5FF)),
-                    const SizedBox(width: 8),
-                    _card('Active', '$act', Colors.greenAccent),
-                    const SizedBox(width: 8),
-                    _card('Revenue', 'Rs.$rev', const Color(0xFFFFC400)),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                SwitchListTile(
-                  title: const Text('Global 18+ VIP Section', style: TextStyle(color: Colors.white)),
-                  value: fb.global18PlusEnabled,
-                  onChanged: (v) async {
-                    await fb.updateGlobalConfig({'global18Plus': v});
-                    setState(() {});
-                  },
-                ),
-                SwitchListTile(
-                  title: const Text('All-Country Live TV Hub', style: TextStyle(color: Colors.white)),
-                  value: fb.liveTvEnabled,
-                  onChanged: (v) async {
-                    await fb.updateGlobalConfig({'liveTv': v});
-                    setState(() {});
-                  },
-                ),
-                const SizedBox(height: 10),
-                const Text('Customers (Tap to Set Days & PKR)', style: TextStyle(color: Color(0xFFFFC400), fontWeight: FontWeight.bold)),
-                ..._users.entries.map((e) {
-                  final u = e.value;
-                  return Card(
-                    color: Colors.white.withOpacity(0.06),
-                    child: ListTile(
-                      onTap: () => _editUser(e.key, u),
-                      title: Text('${u['name'] ?? 'User'} (${u['status'] ?? 'pending'})', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                      subtitle: Text('ID: ${e.key}\n${u['packageDays'] ?? 0} Days | Rs.${u['packagePrice'] ?? 0}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
-                      trailing: const Icon(Icons.edit, color: Color(0xFF00E5FF)),
-                    ),
-                  );
-                }),
-              ],
-            ),
+      body: Stack(children: [
+        _loading ? const Center(child: CircularProgressIndicator()) : ListView(padding: const EdgeInsets.all(14), children: [
+          Row(children: [
+            _card('Users', '${_users.length}', const Color(0xFF00E5FF)),
+            const SizedBox(width: 8),
+            _card('Active', '$act', Colors.greenAccent),
+            const SizedBox(width: 8),
+            _card('Revenue', 'Rs.$rev', const Color(0xFFFFC400)),
+          ]),
+          const SizedBox(height: 12),
+          SwitchListTile(title: const Text('Global 18+ VIP Section', style: TextStyle(color: Colors.white)), value: fb.global18PlusEnabled, onChanged: (v) async { await fb.updateGlobalConfig({'global18Plus': v}); setState(() {}); }),
+          SwitchListTile(title: const Text('All-Country Live TV Hub', style: TextStyle(color: Colors.white)), value: fb.liveTvEnabled, onChanged: (v) async { await fb.updateGlobalConfig({'liveTv': v}); setState(() {}); }),
+          const SizedBox(height: 10),
+          const Text('Customers (Tap to Set Days & PKR)', style: TextStyle(color: Color(0xFFFFC400), fontWeight: FontWeight.bold)),
+          ..._users.entries.map((e) {
+            final u = e.value;
+            return Card(color: Colors.white.withOpacity(0.06), child: ListTile(
+              onTap: () => _openEdit(e.key, u),
+              title: Text('${u['name'] ?? 'User'} (${u['status'] ?? 'pending'})', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+              subtitle: Text('ID: ${e.key} | ${u['packageDays'] ?? 0} Days | Rs.${u['packagePrice'] ?? 0}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+              trailing: const Icon(Icons.edit, color: Color(0xFF00E5FF)),
+            ));
+          }),
+        ]),
+        if (_editId != null) Container(color: Colors.black87, alignment: Alignment.center, padding: const EdgeInsets.all(18), child: Card(color: const Color(0xFF121D3D), child: Padding(padding: const EdgeInsets.all(16), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('Manage: ${_users[_editId]?['name'] ?? _editId}', style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
+          TextField(controller: _daysCtrl, keyboardType: TextInputType.number, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'Package Days (30, 90, 365)')),
+          TextField(controller: _priceCtrl, keyboardType: TextInputType.number, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'Package Fee (PKR)')),
+          DropdownButtonFormField<String>(value: _editStatus, dropdownColor: const Color(0xFF121D3D), style: const TextStyle(color: Colors.white), items: const [DropdownMenuItem(value: 'active', child: Text('Active')), DropdownMenuItem(value: 'pending', child: Text('Pending')), DropdownMenuItem(value: 'blocked', child: Text('Blocked'))], onChanged: (v) => setState(() => _editStatus = v ?? 'active')),
+          SwitchListTile(title: const Text('Allow 18+ VIP', style: TextStyle(color: Colors.white)), value: _editAdult, onChanged: (v) => setState(() => _editAdult = v)),
+          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+            TextButton(onPressed: () => setState(() => _editId = null), child: const Text('Cancel', style: TextStyle(color: Colors.white70))),
+            TextButton(onPressed: () async { final id = _editId!; setState(() => _editId = null); await fb.deleteUser(id); _reload(); }, child: const Text('Delete', style: TextStyle(color: Colors.redAccent))),
+            ElevatedButton(onPressed: () async { final id = _editId!; setState(() => _editId = null); await fb.updateUserPackage(id, status: _editStatus, days: int.tryParse(_daysCtrl.text) ?? 30, pricePkr: int.tryParse(_priceCtrl.text) ?? 0, adultEnabled: _editAdult); _reload(); }, child: const Text('Save')),
+          ]),
+        ])))),
+        if (_showReset) Container(color: Colors.black87, alignment: Alignment.center, padding: const EdgeInsets.all(18), child: Card(color: const Color(0xFF121D3D), child: Padding(padding: const EdgeInsets.all(16), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const Text('Reset Admin Password & VIP PIN', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
+          TextField(controller: _passCtrl, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'New Admin Password')),
+          TextField(controller: _pinCtrl, keyboardType: TextInputType.number, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'New 18+ VIP PIN')),
+          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+            TextButton(onPressed: () => setState(() => _showReset = false), child: const Text('Cancel', style: TextStyle(color: Colors.white70))),
+            ElevatedButton(onPressed: () async { setState(() => _showReset = false); await fb.updateAdminCredentials(newPass: _passCtrl.text, newPin: _pinCtrl.text); }, child: const Text('Update')),
+          ]),
+        ])))),
+      ]),
     );
   }
 
-  Widget _card(String l, String v, Color c) => Expanded(
-        child: Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(color: const Color(0xFF121D3D), borderRadius: BorderRadius.circular(12)),
-          child: Column(
-            children: [
-              Text(v, style: TextStyle(color: c, fontSize: 17, fontWeight: FontWeight.w900)),
-              Text(l, style: const TextStyle(color: Colors.white70, fontSize: 12)),
-            ],
-          ),
-        ),
-      );
+  Widget _card(String l, String v, Color c) => Expanded(child: Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: const Color(0xFF121D3D), borderRadius: BorderRadius.circular(12)), child: Column(children: [Text(v, style: TextStyle(color: c, fontSize: 17, fontWeight: FontWeight.w900)), Text(l, style: const TextStyle(color: Colors.white70, fontSize: 12))])));
 }

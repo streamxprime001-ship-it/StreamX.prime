@@ -127,9 +127,9 @@ void main() async {
   // AppRoot opens storage and then builds the app's ProviderScope, which the
   // rule cannot see through.
   // ignore: riverpod_lint/missing_provider_scope
-  AppUtils.setRestartFunction(() => runApp(StreamXAuthWrapper(child: const AppRoot())));
+  AppUtils.setRestartFunction(() => runApp(const AppRoot()));
   // ignore: riverpod_lint/missing_provider_scope
-  runApp(StreamXAuthWrapper(child: const AppRoot()));
+  runApp(const AppRoot());
 }
 
 class AppRoot extends StatefulWidget {
@@ -589,7 +589,8 @@ class _MyAppState extends ConsumerState<MyApp> {
             // router to know it, so they sit together here - inside
             // `MaterialApp.router`'s builder, i.e. around the Navigator that
             // builds the player route.
-            result = UpdatePromptHost(child: M3ToastOverlay(child: StreamXSideHubOverlay(child: result)));
+            result = UpdatePromptHost(child: M3ToastOverlay(child: StreamXAuthWrapper(child: StreamXSideHubOverlay(child: result
+))));
 
             // Outermost, so every focus indicator in the app - the browsing
             // UI, the player chrome, dialogs and the toast host alike - reads
