@@ -2,6 +2,9 @@ import 'dart:math';
 import 'package:dio/dio.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+typedef JsonMap = Map<String, dynamic>;
+typedef UsersMap = Map<String, JsonMap>;
+
 class StreamXFirebaseService {
   static const String baseUrl = 'https://streamx-prime-default-rtdb.firebaseio.com';
   static const String adminEmail = 'streamx.prime001@gmail.com';
@@ -24,7 +27,7 @@ class StreamXFirebaseService {
   bool isAdmin = false;
   String adminPin = adminPinDefault;
   String adminPass = adminPassDefault;
-  Map<String, dynamic> currentUserData = {};
+  JsonMap currentUserData = {};
 
   bool get canAccess18Plus => isAdmin || (global18PlusEnabled && user18PlusEnabled);
 
@@ -45,7 +48,7 @@ class StreamXFirebaseService {
       isAdmin = prefs.getBool('streamx_is_admin') ?? false;
       final res = await _dio.get('$baseUrl/config.json');
       if (res.data is Map) {
-        final cfg = Map<String, dynamic>.from(res.data);
+        final cfg = JsonMap.from(res.data);
         global18PlusEnabled = cfg['global18Plus'] == true;
         liveTvEnabled = cfg['liveTv'] != false;
         downloadsEnabled = cfg['downloads'] != false;
@@ -57,9 +60,8 @@ class StreamXFirebaseService {
 
   Future<bool> loginAsAdmin(String name, String email, String pass) async {
     await loadConfig();
-    final eOk = email.trim().toLowerCase() == adminEmail.toLowerCase();
-    final pOk = pass.trim() == adminPass || pass.trim() == adminPassDefault;
-    if (eOk && pOk) {
+    if (email.trim().toLowerCase() == adminEmail.toLowerCase() &&
+        (pass.trim() == adminPass || pass.trim() == adminPassDefault)) {
       isAdmin = true;
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('streamx_is_admin', true);
@@ -69,14 +71,8 @@ class StreamXFirebaseService {
     return false;
   }
 
-  Future<void> logoutAdmin() async {
-    isAdmin = false;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool('streamx_is_admin', false);
-  }
-
   Future<void> updateAdminCredentials({String? newPass, String? newPin}) async {
-    final patch = <String, dynamic>{};
+    final patch = JsonMap();
     if (newPass != null && newPass.trim().isNotEmpty) {
       adminPass = newPass.trim();
       patch['adminPass'] = adminPass;
@@ -85,38 +81,28 @@ class StreamXFirebaseService {
       adminPin = newPin.trim();
       patch['adminPin'] = adminPin;
     }
-    if (patch.isNotEmpty) {
-      await _dio.patch('$baseUrl/config.json', data: patch);
-    }
+    if (patch.isNotEmpty) await _dio.patch('$baseUrl/config.json', data: patch);
   }
 
-  Future<void> updateGlobalConfig(Map<String, dynamic> patch) async {
+  Future<void> updateGlobalConfig(JsonMap patch) async {
     await _dio.patch('$baseUrl/config.json', data: patch);
     await loadConfig();
   }
 
-  Future> registerOrCheckUser({String? nameInput}) async {
+  Future<JsonMap> registerOrCheckUser({String? nameInput}) async {
     await loadConfig();
     final prefs = await SharedPreferences.getInstance();
     final deviceId = await getOrCreateDeviceId();
     final savedName = nameInput?.trim().isNotEmpty == true
         ? nameInput!.trim()
         : (prefs.getString('streamx_user_name') ?? '');
-    if (savedName.isNotEmpty) {
-      await prefs.setString('streamx_user_name', savedName);
-    }
-
-    if (isAdmin) {
-      return {'allowed': true, 'status': 'active', 'deviceId': deviceId, 'name': adminName};
-    }
-
+    if (savedName.isNotEmpty) await prefs.setString('streamx_user_name', savedName);
+    if (isAdmin) return {'allowed': true, 'status': 'active', 'deviceId': deviceId, 'name': adminName};
     try {
       final res = await _dio.get('$baseUrl/users/$deviceId.json');
       final now = DateTime.now().millisecondsSinceEpoch;
       if (res.data == null) {
-        if (savedName.isEmpty) {
-          return {'allowed': false, 'needsLogin': true, 'deviceId': deviceId};
-        }
+        if (savedName.isEmpty) return {'allowed': false, 'needsLogin': true, 'deviceId': deviceId};
         final newUser = {
           'deviceId': deviceId,
           'name': savedName,
@@ -131,17 +117,11 @@ class StreamXFirebaseService {
         currentUserData = newUser;
         return {'allowed': false, 'status': 'pending', 'deviceId': deviceId, 'name': savedName};
       }
-
-      final data = Map<String, dynamic>.from(res.data);
-      if (savedName.isNotEmpty && (data['name'] ?? '').toString().isEmpty) {
-        data['name'] = savedName;
-        await _dio.patch('$baseUrl/users/$deviceId.json', data: {'name': savedName});
-      }
+      final data = JsonMap.from(res.data);
       currentUserData = data;
       user18PlusEnabled = data['adultEnabled'] == true;
       final status = (data['status'] ?? 'pending').toString();
       final expiry = int.tryParse((data['expiry'] ?? 0).toString()) ?? 0;
-
       if (status == 'active' && (expiry == 0 || expiry > now)) {
         return {'allowed': true, 'status': 'active', 'deviceId': deviceId, 'name': data['name'] ?? savedName};
       }
@@ -156,13 +136,13 @@ class StreamXFirebaseService {
     }
   }
 
-  Future>> fetchAllUsers() async {
+  Future<UsersMap> fetchAllUsers() async {
     try {
       final res = await _dio.get('$baseUrl/users.json');
       if (res.data is Map) {
-        final out = <String, Map<String, dynamic>>{};
+        final out = UsersMap();
         (res.data as Map).forEach((k, v) {
-          if (v is Map) out[k.toString()] = Map<String, dynamic>.from(v);
+          if (v is Map) out[k.toString()] = JsonMap.from(v);
         });
         return out;
       }
@@ -187,18 +167,15 @@ class StreamXFirebaseService {
     });
   }
 
-  Future<void> deleteUser(String deviceId) async {
-    await _dio.delete('$baseUrl/users/$deviceId.json');
-  }
+  Future<void> deleteUser(String deviceId) async => _dio.delete('$baseUrl/users/$deviceId.json');
 
-  Future<void> createOrUpdateWatchParty(String roomId, Map<String, dynamic> data) async {
-    await _dio.patch('$baseUrl/watch_parties/$roomId.json', data: data);
-  }
+  Future<void> createOrUpdateWatchParty(String roomId, JsonMap data) async =>
+      _dio.patch('$baseUrl/watch_parties/$roomId.json', data: data);
 
-  Future?> getWatchParty(String roomId) async {
+  Future<JsonMap?> getWatchParty(String roomId) async {
     try {
       final res = await _dio.get('$baseUrl/watch_parties/$roomId.json');
-      if (res.data is Map) return Map<String, dynamic>.from(res.data);
+      if (res.data is Map) return JsonMap.from(res.data);
     } catch (_) {}
     return null;
   }

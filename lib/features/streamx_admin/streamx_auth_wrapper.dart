@@ -60,9 +60,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
         _deviceId = (res['deviceId'] ?? '').toString();
         _needsOneTimeSetup = !setupDone;
       });
-      if (!setupDone) {
-        _runOneTimePluginSetup();
-      }
+      if (!setupDone) _runOneTimePluginSetup();
     } else {
       setState(() {
         _unlocked = false;
@@ -81,7 +79,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       if (!mounted) return;
       setState(() {
         _setupProgress = (i + 1) / (_defaultRepos.length + 2);
-        _setupStep = 'Syncing CloudStream, Stremio & Nuvio Engine (${i + 1}/${_defaultRepos.length})...';
+        _setupStep = 'Syncing CloudStream, Stremio & Nuvio (${i + 1}/${_defaultRepos.length})...';
       });
       try {
         await extCtrl.addRepository(_defaultRepos[i]).timeout(const Duration(seconds: 8));
@@ -91,13 +89,13 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
     if (mounted) {
       setState(() {
         _setupProgress = 0.88;
-        _setupStep = 'Installing & Saving All A-to-Z Plugins Permanently...';
+        _setupStep = 'Saving All A-to-Z Plugins Permanently...';
       });
     }
 
     try {
       final st = ref.read(extensionsControllerProvider);
-      final toInstall = st.availablePlugins.values.expand((e) => e).take(35).toList();
+      final toInstall = st.availablePlugins.values.expand((e) => e).take(40).toList();
       if (toInstall.isNotEmpty) {
         await extCtrl.installPlugins(toInstall, quiet: true).timeout(const Duration(seconds: 15));
       }
@@ -167,9 +165,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       height: size,
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(24),
-        boxShadow: const [
-          BoxShadow(color: Color(0x8800E5FF), blurRadius: 24, spreadRadius: 1),
-        ],
+        boxShadow: const [BoxShadow(color: Color(0x8800E5FF), blurRadius: 24, spreadRadius: 1)],
       ),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(24),
@@ -232,7 +228,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
                 ),
                 const SizedBox(height: 8),
                 const Text(
-                  'All CloudStream, Stremio & Nuvio plugins are being saved permanently. This screen will never appear again.',
+                  'All CloudStream, Stremio & Nuvio plugins are being saved permanently. Next time the app will open straight to Movies!',
                   textAlign: TextAlign.center,
                   style: TextStyle(color: Colors.white70, fontSize: 14, height: 1.4),
                 ),
@@ -295,7 +291,6 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       );
     }
 
-    // Full-screen Nuvio-Style Login / Activation / Admin Screen
     return Scaffold(
       backgroundColor: const Color(0xFF090D1A),
       body: Container(
@@ -314,7 +309,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Center(child: _build3DLogo(size: 96)),
                 const SizedBox(height: 14),
                 const Text(
@@ -329,8 +324,6 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
                   style: TextStyle(color: Color(0xFF00E5FF), fontSize: 13, fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 20),
-
-                // Mode Switcher (Customer vs Separate Admin Login)
                 Container(
                   padding: const EdgeInsets.all(4),
                   decoration: BoxDecoration(
@@ -385,7 +378,6 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
                   ),
                 ),
                 const SizedBox(height: 20),
-
                 if (!_adminTab) ...[
                   Container(
                     padding: const EdgeInsets.all(18),
@@ -408,10 +400,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
                           ),
                         ),
                         const SizedBox(height: 6),
-                        Text(
-                          'Device ID: $_deviceId',
-                          style: const TextStyle(color: Colors.white60, fontSize: 12),
-                        ),
+                        Text('Device ID: $_deviceId', style: const TextStyle(color: Colors.white60, fontSize: 12)),
                         const SizedBox(height: 14),
                         TextField(
                           controller: _nameCtrl,
@@ -444,8 +433,6 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
                     ),
                   ),
                   const SizedBox(height: 18),
-
-                  // Subscription & Payment Info Card (Full Width, Clear Typography)
                   Container(
                     padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
@@ -505,7 +492,6 @@ Email: streamx.prime001@gmail.com',
                     ),
                   ),
                 ] else ...[
-                  // Separate Tariq Admin Login
                   Container(
                     padding: const EdgeInsets.all(18),
                     decoration: BoxDecoration(
@@ -597,7 +583,7 @@ class StreamXAdminDashboardScreen extends StatefulWidget {
 }
 
 class _StreamXAdminDashboardScreenState extends State<StreamXAdminDashboardScreen> {
-  Map<String, Map<String, dynamic>> _users = {};
+  UsersMap _users = {};
   bool _loading = true;
 
   @override
@@ -617,7 +603,7 @@ class _StreamXAdminDashboardScreenState extends State<StreamXAdminDashboardScree
     });
   }
 
-  void _editUserPackage(String id, Map<String, dynamic> u) {
+  void _editUserPackage(String id, JsonMap u) {
     final daysCtrl = TextEditingController(text: (u['packageDays'] ?? 30).toString());
     final priceCtrl = TextEditingController(text: (u['packagePrice'] ?? 500).toString());
     bool adult = u['adultEnabled'] == true;

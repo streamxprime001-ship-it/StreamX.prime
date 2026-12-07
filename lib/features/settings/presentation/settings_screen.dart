@@ -257,29 +257,20 @@ class SettingsScreen extends ConsumerWidget {
           icon: Icons.chat_rounded,
           title: 'WhatsApp Support',
           subtitle: '03296242076 (Tap to Contact)',
-          onTap: () => launchUrl(
-            Uri.parse('https://wa.me/923296242076'),
-            mode: LaunchMode.externalApplication,
-          ),
+          onTap: () => launchUrl(Uri.parse('https://wa.me/923296242076'), mode: LaunchMode.externalApplication),
         ),
         SettingsTile(
           icon: Icons.email_rounded,
           title: 'Official Email',
           subtitle: 'streamx.prime001@gmail.com',
-          onTap: () => launchUrl(
-            Uri.parse('mailto:streamx.prime001@gmail.com'),
-            mode: LaunchMode.externalApplication,
-          ),
+          onTap: () => launchUrl(Uri.parse('mailto:streamx.prime001@gmail.com'), mode: LaunchMode.externalApplication),
         ),
         SettingsTile(
           icon: Icons.account_balance_wallet_rounded,
           title: 'Subscription & EasyPaisa',
           subtitle: 'TARIQ AHMAD — 03296242076',
           isLast: true,
-          onTap: () => launchUrl(
-            Uri.parse('https://wa.me/923296242076'),
-            mode: LaunchMode.externalApplication,
-          ),
+          onTap: () => launchUrl(Uri.parse('https://wa.me/923296242076'), mode: LaunchMode.externalApplication),
         ),
       ],
     );

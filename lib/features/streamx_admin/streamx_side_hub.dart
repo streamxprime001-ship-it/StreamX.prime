@@ -2,8 +2,10 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_vlc_player/flutter_vlc_player.dart';
-import 'package:share_plus/share_plus.dart';
 import 'streamx_firebase_service.dart';
+
+typedef StrMap = Map<String, String>;
+typedef DynMap = Map<String, dynamic>;
 
 class StreamXSideHubOverlay extends StatefulWidget {
   final Widget child;
@@ -15,7 +17,7 @@ class StreamXSideHubOverlay extends StatefulWidget {
 
 class _StreamXSideHubOverlayState extends State<StreamXSideHubOverlay> with WidgetsBindingObserver {
   bool _open = false;
-  int _tabIndex = 0; // 0: Live TV, 1: Background Music, 2: Watch Party, 3: Prime AI Tools, 4: 18+ VIP
+  int _tabIndex = 0;
   String _selectedCountry = 'All';
   String _search = '';
   bool _adultUnlocked = false;
@@ -24,16 +26,15 @@ class _StreamXSideHubOverlayState extends State<StreamXSideHubOverlay> with Widg
   bool _nightVoiceBoost = true;
 
   VlcPlayerController? _vlc;
-  Map<String, String>? _activeStream;
+  StrMap? _activeStream;
   bool _isFullscreen = false;
 
-  // Watch Party state
   final _roomCtrl = TextEditingController(text: 'SX786');
   final _chatCtrl = TextEditingController();
   final _movieTitleCtrl = TextEditingController(text: 'StreamX Prime Cinema Room');
-  List> _partyMessages = [];
+  List<DynMap> _partyMessages = [];
 
-  final List> _channels = [
+  final List<StrMap> _channels = [
     {'name': 'Geo News Live', 'cat': 'Pakistan', 'url': 'https://jk3lz82elw79-hls-live.5centscdn.com/geonews/d0dbe915091d400bd8ee7f27f0791303.sdp/playlist.m3u8'},
     {'name': 'ARY News Live', 'cat': 'Pakistan', 'url': 'https://arynews.live/hls/arynews.m3u8'},
     {'name': 'Hum News Live', 'cat': 'Pakistan', 'url': 'https://humnews.live/hls/humnews.m3u8'},
@@ -46,9 +47,8 @@ class _StreamXSideHubOverlayState extends State<StreamXSideHubOverlay> with Widg
     {'name': 'Al Jazeera English', 'cat': 'World', 'url': 'https://live-hls-web-aje.getaj.net/AJE/index.m3u8'},
     {'name': 'TRT World Live', 'cat': 'World', 'url': 'https://tv-trtworld.medya.trt.com.tr/master.m3u8'},
     {'name': 'Kids Cartoons 24/7', 'cat': 'Kids', 'url': 'https://streams2.sofast.tv/ptnr-yupptv/title-BABY-SHARK-TV-ENG_yupptv/v1/master/611d79b11b77e2f571934fd80ca1413453772ac7/c8d16117-783e-4631-b504-39e74595289b/manifest.m3u8'},
-    {'name': 'Bollywood Hits Radio & TV', 'cat': 'Music', 'url': 'https://stream.zeno.fm/0r0xa792kwzuv'},
-    {'name': 'Punjabi Non-Stop Beats', 'cat': 'Music', 'url': 'https://stream.zeno.fm/f3wvbbqmdg8uv'},
-    {'name': 'Lo-Fi Chill & Sleep Music', 'cat': 'Music', 'url': 'https://stream.zeno.fm/0r0xa792kwzuv'},
+    {'name': 'Bollywood Hits Non-Stop', 'cat': 'Music', 'url': 'https://stream.zeno.fm/0r0xa792kwzuv'},
+    {'name': 'Punjabi Beats Radio', 'cat': 'Music', 'url': 'https://stream.zeno.fm/f3wvbbqmdg8uv'},
   ];
 
   @override
@@ -67,7 +67,6 @@ class _StreamXSideHubOverlayState extends State<StreamXSideHubOverlay> with Widg
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // Keep audio playing in background / screen-off when Background Music is enabled
     if (state == AppLifecycleState.paused && _vlc != null && _bgMusicEnabled) {
       _vlc!.play();
     }
@@ -77,7 +76,7 @@ class _StreamXSideHubOverlayState extends State<StreamXSideHubOverlay> with Widg
     try {
       final res = await Dio().get('${StreamXFirebaseService.baseUrl}/hub.json');
       if (res.data is Map) {
-        final m = Map<String, dynamic>.from(res.data);
+        final m = DynMap.from(res.data);
         final list = m['channels'];
         if (list is List) {
           for (final item in list) {
@@ -95,7 +94,7 @@ class _StreamXSideHubOverlayState extends State<StreamXSideHubOverlay> with Widg
     } catch (_) {}
   }
 
-  Future<void> _playStream(Map<String, String> ch) async {
+  Future<void> _playStream(StrMap ch) async {
     final old = _vlc;
     final ctrl = VlcPlayerController(
       mediaSource: VlcMediaSource(uri: Uri.parse(ch['url']!), isLive: true),
@@ -130,10 +129,10 @@ class _StreamXSideHubOverlayState extends State<StreamXSideHubOverlay> with Widg
     if (!mounted) return;
     if (data != null) {
       final chat = data['chat'];
-      final msgs = >[];
+      final msgs = <DynMap>[];
       if (chat is Map) {
         chat.forEach((k, v) {
-          if (v is Map) msgs.add(Map<String, dynamic>.from(v));
+          if (v is Map) msgs.add(DynMap.from(v));
         });
         msgs.sort((a, b) => (a['ts'] ?? 0).compareTo(b['ts'] ?? 0));
       }
@@ -171,8 +170,6 @@ class _StreamXSideHubOverlayState extends State<StreamXSideHubOverlay> with Widg
       child: Stack(
         children: [
           widget.child,
-
-          // Floating Edge Trigger (<) — Always clickable on every screen
           if (!_open)
             Positioned(
               right: 0,
@@ -202,8 +199,6 @@ class _StreamXSideHubOverlayState extends State<StreamXSideHubOverlay> with Widg
                 ),
               ),
             ),
-
-          // Full-Height Interactive StreamX Hub Drawer (No Navigator/Dialog needed!)
           if (_open)
             Positioned.fill(
               child: Material(
@@ -215,7 +210,6 @@ class _StreamXSideHubOverlayState extends State<StreamXSideHubOverlay> with Widg
                     color: const Color(0xFF090D1A),
                     child: Column(
                       children: [
-                        // Top Header
                         Container(
                           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                           color: const Color(0xFF121D3D),
@@ -239,8 +233,6 @@ class _StreamXSideHubOverlayState extends State<StreamXSideHubOverlay> with Widg
                             ],
                           ),
                         ),
-
-                        // Built-in Live TV / Music Player Box
                         if (_vlc != null && _activeStream != null)
                           Container(
                             height: _isFullscreen ? MediaQuery.of(context).size.height * 0.72 : 205,
@@ -286,8 +278,6 @@ class _StreamXSideHubOverlayState extends State<StreamXSideHubOverlay> with Widg
                               ],
                             ),
                           ),
-
-                        // Feature Tabs
                         SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
                           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -301,8 +291,6 @@ class _StreamXSideHubOverlayState extends State<StreamXSideHubOverlay> with Widg
                             ],
                           ),
                         ),
-
-                        // Tab Body
                         Expanded(
                           child: _tabIndex == 0
                               ? _buildLiveTvTab(filtered)
@@ -346,7 +334,7 @@ class _StreamXSideHubOverlayState extends State<StreamXSideHubOverlay> with Widg
     );
   }
 
-  Widget _buildLiveTvTab(List> filtered) {
+  Widget _buildLiveTvTab(List<StrMap> filtered) {
     final cats = ['All', 'Pakistan', 'India', 'Sports', 'Kids', 'Music', 'World'];
     return Column(
       children: [
@@ -464,8 +452,13 @@ class _StreamXSideHubOverlayState extends State<StreamXSideHubOverlay> with Widg
                 child: const Text('Sync Room'),
               ),
               IconButton(
-                onPressed: () => Share.share('Join my StreamX Prime Watch Party! Room Code: ${_roomCtrl.text}'),
-                icon: const Icon(Icons.share, color: Color(0xFFFFC400)),
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: _roomCtrl.text));
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Room Code ${_roomCtrl.text} Copied! Share with your friend.')),
+                  );
+                },
+                icon: const Icon(Icons.copy, color: Color(0xFFFFC400)),
               ),
             ],
           ),
