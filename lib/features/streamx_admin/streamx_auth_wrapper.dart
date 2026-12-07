@@ -288,9 +288,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
                     children: [
                       const Text('Subscription & Instant Activation', style: TextStyle(color: Color(0xFFFFC400), fontSize: 17, fontWeight: FontWeight.bold)),
                       const SizedBox(height: 8),
-                      const Text('Account Title: TARIQ AHMAD
-EasyPaisa / WhatsApp: 03296242076
-Email: streamx.prime001@gmail.com', style: TextStyle(color: Colors.white, fontSize: 15, height: 1.5)),
+                      const Text('Account Title: TARIQ AHMAD\nEasyPaisa / WhatsApp: 03296242076\nEmail: streamx.prime001@gmail.com', style: TextStyle(color: Colors.white, fontSize: 15, height: 1.5)),
                       const SizedBox(height: 12),
                       Row(
                         children: [
@@ -526,8 +524,7 @@ class _StreamXAdminDashboardScreenState extends State<StreamXAdminDashboardScree
                     child: ListTile(
                       onTap: () => _editUser(e.key, u),
                       title: Text('${u['name'] ?? 'User'} (${u['status'] ?? 'pending'})', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                      subtitle: Text('ID: ${e.key}
-${u['packageDays'] ?? 0} Days | Rs.${u['packagePrice'] ?? 0}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
+                      subtitle: Text('ID: ${e.key}\n${u['packageDays'] ?? 0} Days | Rs.${u['packagePrice'] ?? 0}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
                       trailing: const Icon(Icons.edit, color: Color(0xFF00E5FF)),
                     ),
                   );
