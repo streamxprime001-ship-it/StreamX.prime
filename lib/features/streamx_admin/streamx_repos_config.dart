@@ -1,5 +1,4 @@
-import 'streamx_firebase_service.dart';
-// ignore_for_file: deprecated_member_use, use_build_context_synchronously, unused_import
+// ignore_for_file: deprecated_member_use, unused_import
 import 'package:dio/dio.dart';
 
 class StreamXAtoZRepos {
