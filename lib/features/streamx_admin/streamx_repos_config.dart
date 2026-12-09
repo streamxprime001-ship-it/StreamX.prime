@@ -1,5 +1,7 @@
 // ignore_for_file: deprecated_member_use, unused_import
-import 'package:dio/dio.dart';
+
+typedef RepoMap = Map<String, String>;
+typedef RepoList = List<RepoMap>;
 
 class StreamXAtoZRepos {
   StreamXAtoZRepos._();
@@ -15,7 +17,7 @@ class StreamXAtoZRepos {
     'https://raw.githubusercontent.com/Rowdy-Avocado/Rowdycado-Extensions/builds/repo.json',
   ];
 
-  static const List<Map<String, String>> defaultCloudStreamRepos = [
+  static const RepoList defaultCloudStreamRepos = [
     {
       'name': 'CSX Mega Repo (Hindi & Global)',
       'url': 'https://raw.githubusercontent.com/SaurabhKaperwan/CSX/builds/repo.json',
@@ -64,43 +66,21 @@ class StreamXAtoZRepos {
     'https://raw.githubusercontent.com/tapframe/nuvio-providers/main/manifest.json',
   ];
 
-  static Future<List<Map<String, String>>> getAllCloudStreamRepos({bool include18 = true}) async {
-    final List<Map<String, String>> result = [];
+  static Future<RepoList> getAllowedCloudStreamRepos({
+    bool include18 = true,
+  }) async {
+    final RepoList result = [];
     for (final repo in defaultCloudStreamRepos) {
       if (repo['is18Plus'] == 'true' && !include18) {
         continue;
       }
-      result.add(Map<String, String>.from(repo));
-    }
-    try {
-      final response = await Dio().get('$firebaseUrl/repos.json');
-      if (response.data is Map) {
-        final Map<dynamic, dynamic> rawMap = response.data as Map<dynamic, dynamic>;
-        rawMap.forEach((key, value) {
-          if (value is Map) {
-            final bool is18 = value['is18Plus'] == true;
-            if (!is18 || include18) {
-              result.add({
-                'name': (value['name'] ?? key).toString(),
-                'url': (value['url'] ?? '').toString(),
-                'is18Plus': is18.toString(),
-              });
-            }
-          }
-        });
-      }
-    } catch (_) {}
-    return result.where((item) => (item['url'] ?? '').startsWith('http')).toList();
-  }
-
-  static Future<List>> getAllowedCloudStreamRepos({bool include18 = true}) async {
-    final List> result = [];
-    for (final repo in defaultCloudStreamRepos) {
-      if (repo['is18Plus'] == 'true' && !include18) {
-        continue;
-      }
-      result.add(Map<String, String>.from(repo));
+      result.add(RepoMap.from(repo));
     }
     return result;
+  }
+  static Future<RepoList> getAllCloudStreamRepos({
+    bool include18 = true,
+  }) async {
+    return getAllowedCloudStreamRepos(include18: include18);
   }
 }
