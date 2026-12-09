@@ -2,9 +2,11 @@
 import 'package:dio/dio.dart';
 
 class StreamXAtoZRepos {
-  static const firebaseUrl = 'https://streamx-prime-default-rtdb.firebaseio.com';
+  StreamXAtoZRepos._();
 
-  static const defaultSkyStreamRepos = [
+  static const String firebaseUrl = 'https://streamx-prime-default-rtdb.firebaseio.com';
+
+  static const List<String> defaultSkyStreamRepos = [
     'https://raw.githubusercontent.com/recloudstream/cs-repos/master/repos.json',
     'https://raw.githubusercontent.com/SaurabhKaperwan/CSX/builds/repo.json',
     'https://raw.githubusercontent.com/phisher98/cloudstream-extensions-phisher/builds/repo.json',
@@ -13,7 +15,7 @@ class StreamXAtoZRepos {
     'https://raw.githubusercontent.com/Rowdy-Avocado/Rowdycado-Extensions/builds/repo.json',
   ];
 
-  static const defaultCloudStreamRepos = [
+  static const List> defaultCloudStreamRepos = [
     {
       'name': 'CSX Mega Repo (Hindi & Global)',
       'url': 'https://raw.githubusercontent.com/SaurabhKaperwan/CSX/builds/repo.json',
@@ -31,7 +33,7 @@ class StreamXAtoZRepos {
     },
     {
       'name': 'LikDev Indian & South Repo',
-      'url': 'https://raw.githubusercontent.com/LikDev-256/likdev256-tamil-providers/builds/repo.json',
+      'url': 'https://raw.githubusercontent.com/LikDev-256/likdev256-tamil-providers/master/repo.json',
       'is18Plus': 'false',
     },
     {
@@ -46,7 +48,7 @@ class StreamXAtoZRepos {
     },
   ];
 
-  static const defaultStremioAddons = [
+  static const List<String> defaultStremioAddons = [
     'https://v3-cinemeta.strem.io/manifest.json',
     'https://opensubtitles-v3.strem.io/manifest.json',
     'https://mediafusion.elfhosted.com/manifest.json',
@@ -54,31 +56,33 @@ class StreamXAtoZRepos {
     'https://torrentio.strem.fun/manifest.json',
   ];
 
-  static const adultStremioAddons = [
+  static const List<String> adultStremioAddons = [
     'https://dirty-pink.ers.pw/manifest.json',
   ];
 
-  static const defaultNuvioRepos = [
+  static const List<String> defaultNuvioRepos = [
     'https://raw.githubusercontent.com/tapframe/nuvio-providers/main/manifest.json',
   ];
 
   static Future<List>> getAllCloudStreamRepos({bool include18 = true}) async {
-    final list = >[];
+    final List> result = [];
     for (final repo in defaultCloudStreamRepos) {
-      if (repo['is18Plus'] == 'true' && !include18) continue;
-      list.add(Map<String, String>.from(repo));
+      if (repo['is18Plus'] == 'true' && !include18) {
+        continue;
+      }
+      result.add(Map<String, String>.from(repo));
     }
     try {
-      final res = await Dio().get('$firebaseUrl/repos.json');
-      if (res.data is Map) {
-        final map = Map<String, dynamic>.from(res.data);
-        map.forEach((key, val) {
-          if (val is Map) {
-            final is18 = val['is18Plus'] == true;
+      final response = await Dio().get('$firebaseUrl/repos.json');
+      if (response.data is Map) {
+        final Map<dynamic, dynamic> rawMap = response.data as Map<dynamic, dynamic>;
+        rawMap.forEach((key, value) {
+          if (value is Map) {
+            final bool is18 = value['is18Plus'] == true;
             if (!is18 || include18) {
-              list.add({
-                'name': (val['name'] ?? key).toString(),
-                'url': (val['url'] ?? '').toString(),
+              result.add({
+                'name': (value['name'] ?? key).toString(),
+                'url': (value['url'] ?? '').toString(),
                 'is18Plus': is18.toString(),
               });
             }
@@ -86,6 +90,6 @@ class StreamXAtoZRepos {
         });
       }
     } catch (_) {}
-    return list.where((e) => (e['url'] ?? '').startsWith('http')).toList();
+    return result.where((item) => (item['url'] ?? '').startsWith('http')).toList();
   }
 }
