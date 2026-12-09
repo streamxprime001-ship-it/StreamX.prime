@@ -92,4 +92,15 @@ class StreamXAtoZRepos {
     } catch (_) {}
     return result.where((item) => (item['url'] ?? '').startsWith('http')).toList();
   }
+
+  static Future<List>> getAllowedCloudStreamRepos({bool include18 = true}) async {
+    final List> result = [];
+    for (final repo in defaultCloudStreamRepos) {
+      if (repo['is18Plus'] == 'true' && !include18) {
+        continue;
+      }
+      result.add(Map<String, String>.from(repo));
+    }
+    return result;
+  }
 }
