@@ -121,5 +121,28 @@ Dio dioClient(Ref ref) {
   final clearance = Clearance.instance.interceptorFor(dio);
   if (clearance != null) dio.interceptors.add(clearance);
 
+
+  // Built-in StreamX Ad-Blocker: blocks ad networks, popups & promo redirects
+  dio.interceptors.add(InterceptorsWrapper(
+    onRequest: (options, handler) {
+      final host = options.uri.host.toLowerCase();
+      final urlStr = options.uri.toString().toLowerCase();
+      const blocked = [
+        'doubleclick.net', 'googlesyndication.com', 'googleadservices.com',
+        'adsterra.com', 'popads.net', 'popcash.net', 'exoclick.com',
+        'propellerads.com', 'trafficjunky.com', 'juicyads.com', 'adcash.com',
+        'hilltopads.net', 'clickadu.com', 'mgid.com', 'taboola.com',
+        'outbrain.com', '1xbet', 'melbet', 'mostbet', 'parimatch',
+        'betway', 'adsystem.com', 'adnxs.com', 'pubmatic.com',
+      ];
+      if (blocked.any((b) => host.contains(b) || urlStr.contains(b))) {
+        return handler.reject(
+          DioException(requestOptions: options, type: DioExceptionType.cancel),
+        );
+      }
+      return handler.next(options);
+    },
+  ));
+
   return dio;
 }

@@ -3,9 +3,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:open_file/open_file.dart';
 import 'package:package_info_plus/package_info_plus.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../../core/addons/data/addon_repository.dart';
@@ -97,24 +95,13 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       _updateProgress = 0.05;
     });
     try {
-      final dir = await getTemporaryDirectory();
-      final savePath = '${dir.path}/StreamX_Prime_Update.apk';
-      await Dio().download(
-        url,
-        savePath,
-        onReceiveProgress: (rec, total) {
-          if (total > 0 && mounted) {
-            setState(() => _updateProgress = rec / total);
-          }
-        },
-      );
+      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
       if (mounted) {
         setState(() {
           _downloadingUpdate = false;
           _updateAvailable = false;
         });
       }
-      await OpenFile.open(savePath);
     } catch (e) {
       if (mounted) {
         setState(() => _downloadingUpdate = false);
