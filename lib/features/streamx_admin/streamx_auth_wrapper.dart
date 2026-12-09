@@ -197,7 +197,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       ];
       for (final aUrl in allAddons) {
         try {
-          await stremioCtrl.addAddon(aUrl).timeout(const Duration(seconds: 8));
+          await stremioCtrl.install(aUrl).timeout(const Duration(seconds: 8));
         } catch (_) {}
       }
     } catch (_) {}
