@@ -1,3 +1,4 @@
+import '../../streamx_admin/streamx_firebase_service.dart';
 import '../../../../core/domain/entity/multimedia_item.dart';
 import 'dart:async';
 import 'dart:io';
@@ -85,7 +86,13 @@ class HomeData extends _$HomeData {
       }
 
       if (ordered.length > 1) {
-        final extra = ordered.skip(1).take(12).toList();
+        final show18 = StreamXFirebaseService.instance.show18PlusOnHome;
+      final safeOrdered = ordered.where((p) {
+        final n = p.name.toLowerCase();
+        final isAdult = n.contains('18+') || n.contains('adult') || n.contains('xxx') || n.contains('porn') || n.contains('gizli');
+        return !isAdult || show18;
+      }).toList();
+      final extra = safeOrdered.skip(1).toList();
         final batch = await Future.wait(
           extra.map((p) async {
             try {

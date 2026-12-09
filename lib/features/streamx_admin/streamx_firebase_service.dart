@@ -11,6 +11,9 @@ class StreamXFirebaseService {
   static const String adminName = 'Tariq';
   static const String adminPinDefault = '7860';
   static const String adminPassDefault = 'tariq0441';
+  static const String supportWhatsApp = '923296242076';
+  static const String easyPaisaNumber = '03296242076';
+  static const String accountHolderName = 'TARIQ AHMAD';
 
   final Dio _dio = Dio(BaseOptions(
     connectTimeout: const Duration(seconds: 12),
@@ -20,23 +23,45 @@ class StreamXFirebaseService {
   static final StreamXFirebaseService instance = StreamXFirebaseService._();
   StreamXFirebaseService._();
 
-  bool global18PlusEnabled = false;
-  bool user18PlusEnabled = false;
+  bool global18PlusEnabled = true;
+  bool user18PlusEnabled = true;
   bool liveTvEnabled = true;
   bool downloadsEnabled = true;
   bool isAdmin = false;
+
+  // Family Mode: ON by default (hides 18+ from Home until user turns Family Mode OFF & unlocks 18+)
+  bool familyModeOn = true;
+  bool user18UnlockedOnHome = false;
+
   String adminPin = adminPinDefault;
   String adminPass = adminPassDefault;
+  String latestAppVersion = '';
+  String updateApkUrl = '';
+  String updateNotes = '';
   JsonMap currentUserData = {};
 
   bool get canAccess18Plus => isAdmin || (global18PlusEnabled && user18PlusEnabled);
+  bool get show18PlusOnHome => !familyModeOn && user18UnlockedOnHome && canAccess18Plus;
+
+  void setFamilyMode(bool enabled) {
+    familyModeOn = enabled;
+    if (enabled) {
+      user18UnlockedOnHome = false;
+    }
+  }
+
+  void unlock18PlusOnHome(bool unlocked) {
+    if (!familyModeOn && canAccess18Plus) {
+      user18UnlockedOnHome = unlocked;
+    }
+  }
 
   Future<String> getOrCreateDeviceId() async {
     final prefs = await SharedPreferences.getInstance();
     var id = prefs.getString('streamx_device_id');
     if (id == null || id.isEmpty) {
       final rand = Random.secure();
-      id = 'SX-${List.generate(12, (_) => rand.nextInt(16).toRadixString(16)).join()}';
+      id = 'SX-${List.generate(12, (_) => rand.nextInt(16).toRadixString(16)).join().toUpperCase()}';
       await prefs.setString('streamx_device_id', id);
     }
     return id;
@@ -49,11 +74,14 @@ class StreamXFirebaseService {
       final res = await _dio.get('$baseUrl/config.json');
       if (res.data is Map) {
         final cfg = JsonMap.from(res.data);
-        global18PlusEnabled = cfg['global18Plus'] == true;
+        global18PlusEnabled = cfg['global18Plus'] != false;
         liveTvEnabled = cfg['liveTv'] != false;
         downloadsEnabled = cfg['downloads'] != false;
         adminPin = (cfg['adminPin'] ?? adminPinDefault).toString();
         adminPass = (cfg['adminPass'] ?? adminPassDefault).toString();
+        latestAppVersion = (cfg['latestVersion'] ?? '').toString().trim();
+        updateApkUrl = (cfg['updateApkUrl'] ?? '').toString().trim();
+        updateNotes = (cfg['updateNotes'] ?? '').toString().trim();
       }
     } catch (_) {}
   }
@@ -89,50 +117,119 @@ class StreamXFirebaseService {
     await loadConfig();
   }
 
-  Future<JsonMap> registerOrCheckUser({String? nameInput}) async {
+  Future<void> pushAppUpdate({
+    required String version,
+    required String apkUrl,
+    String notes = '',
+  }) async {
+    await _dio.patch('$baseUrl/config.json', data: {
+      'latestVersion': version.trim(),
+      'updateApkUrl': apkUrl.trim(),
+      'updateNotes': notes.trim(),
+    });
+    await loadConfig();
+  }
+
+  Future<JsonMap> registerOrCheckUser({
+    String? nameInput,
+    String? emailInput,
+    String? passInput,
+  }) async {
     await loadConfig();
     final prefs = await SharedPreferences.getInstance();
     final deviceId = await getOrCreateDeviceId();
-    final savedName = nameInput?.trim().isNotEmpty == true
-        ? nameInput!.trim()
+
+    final savedName = (nameInput != null && nameInput.trim().isNotEmpty)
+        ? nameInput.trim()
         : (prefs.getString('streamx_user_name') ?? '');
+    final savedEmail = (emailInput != null && emailInput.trim().isNotEmpty)
+        ? emailInput.trim()
+        : (prefs.getString('streamx_user_email') ?? '');
+    final savedPass = (passInput != null && passInput.trim().isNotEmpty)
+        ? passInput.trim()
+        : (prefs.getString('streamx_user_pass') ?? '');
+
     if (savedName.isNotEmpty) await prefs.setString('streamx_user_name', savedName);
-    if (isAdmin) return {'allowed': true, 'status': 'active', 'deviceId': deviceId, 'name': adminName};
+    if (savedEmail.isNotEmpty) await prefs.setString('streamx_user_email', savedEmail);
+    if (savedPass.isNotEmpty) await prefs.setString('streamx_user_pass', savedPass);
+
+    if (isAdmin) {
+      return {'allowed': true, 'status': 'active', 'deviceId': deviceId, 'name': adminName};
+    }
+
     try {
       final res = await _dio.get('$baseUrl/users/$deviceId.json');
       final now = DateTime.now().millisecondsSinceEpoch;
       if (res.data == null) {
-        if (savedName.isEmpty) return {'allowed': false, 'needsLogin': true, 'deviceId': deviceId};
+        if (savedName.isEmpty || savedEmail.isEmpty || savedPass.isEmpty) {
+          return {'allowed': false, 'needsLogin': true, 'deviceId': deviceId};
+        }
         final newUser = {
           'deviceId': deviceId,
           'name': savedName,
+          'email': savedEmail,
+          'password': savedPass,
           'status': 'pending',
           'expiry': now,
-          'packageDays': 0,
-          'packagePrice': 0,
-          'adultEnabled': false,
+          'packageDays': 30,
+          'packagePrice': 150,
+          'adultEnabled': true,
           'createdAt': now,
         };
         await _dio.put('$baseUrl/users/$deviceId.json', data: newUser);
         currentUserData = newUser;
-        return {'allowed': false, 'status': 'pending', 'deviceId': deviceId, 'name': savedName};
+        return {
+          'allowed': false,
+          'status': 'pending',
+          'deviceId': deviceId,
+          'name': savedName,
+          'email': savedEmail,
+          'password': savedPass,
+        };
       }
+
       final data = JsonMap.from(res.data);
+      // Update credentials on device if user re-submitted registration
+      if (nameInput != null && nameInput.trim().isNotEmpty) {
+        data['name'] = savedName;
+        if (savedEmail.isNotEmpty) data['email'] = savedEmail;
+        if (savedPass.isNotEmpty) data['password'] = savedPass;
+        await _dio.patch('$baseUrl/users/$deviceId.json', data: {
+          'name': savedName,
+          if (savedEmail.isNotEmpty) 'email': savedEmail,
+          if (savedPass.isNotEmpty) 'password': savedPass,
+        });
+      }
+
       currentUserData = data;
-      user18PlusEnabled = data['adultEnabled'] == true;
+      user18PlusEnabled = data['adultEnabled'] != false;
       final status = (data['status'] ?? 'pending').toString();
       final expiry = int.tryParse((data['expiry'] ?? 0).toString()) ?? 0;
       if (status == 'active' && (expiry == 0 || expiry > now)) {
-        return {'allowed': true, 'status': 'active', 'deviceId': deviceId, 'name': data['name'] ?? savedName};
+        return {
+          'allowed': true,
+          'status': 'active',
+          'deviceId': deviceId,
+          'name': data['name'] ?? savedName,
+        };
       }
       return {
         'allowed': false,
         'status': status == 'active' ? 'expired' : status,
         'deviceId': deviceId,
         'name': data['name'] ?? savedName,
+        'email': data['email'] ?? savedEmail,
+        'password': data['password'] ?? savedPass,
       };
     } catch (_) {
-      return {'allowed': false, 'status': 'offline', 'deviceId': deviceId, 'name': savedName};
+      return {
+        'allowed': false,
+        'status': 'offline',
+        'deviceId': deviceId,
+        'name': savedName,
+        'email': savedEmail,
+        'password': savedPass,
+      };
     }
   }
 

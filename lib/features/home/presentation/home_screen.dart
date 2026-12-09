@@ -357,7 +357,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     onControllerReady: (c) =>
                         setState(() => _carouselController = c),
                     onTap: (item) {
-                      DetailsRoute($extra: DetailsRouteExtra(item: item))
+                      DetailsRoute($extra: DetailsRouteExtra(item: item, autoPlay: true))
                           .push<void>(context);
                     },
                   ),
@@ -371,7 +371,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     onControllerReady: (c) =>
                         setState(() => _carouselController = c),
                     onTap: (item) {
-                      DetailsRoute($extra: DetailsRouteExtra(item: item))
+                      DetailsRoute($extra: DetailsRouteExtra(item: item, autoPlay: true))
                           .push<void>(context);
                     },
                   ),
@@ -420,7 +420,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       category: ViewAllCategory.providerContent,
                       showViewAll: true,
                       onTap: (item) {
-                        DetailsRoute($extra: DetailsRouteExtra(item: item))
+                        DetailsRoute($extra: DetailsRouteExtra(item: item, autoPlay: true))
                             .push<void>(context);
                       },
                       heroTagPrefix: 'home',

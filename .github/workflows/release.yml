@@ -11,22 +11,22 @@ on:
       build_ios:
         description: 'Build iOS'
         required: true
-        default: true
+        default: false
         type: boolean
       build_macos:
         description: 'Build macOS'
         required: true
-        default: true
+        default: false
         type: boolean
       build_windows:
         description: 'Build Windows'
         required: true
-        default: true
+        default: false
         type: boolean
       build_linux:
         description: 'Build Linux'
         required: true
-        default: true
+        default: false
         type: boolean
 
 permissions:

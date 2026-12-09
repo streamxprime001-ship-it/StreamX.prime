@@ -1,10 +1,20 @@
+import 'dart:io';
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:open_file/open_file.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../../core/addons/data/addon_repository.dart';
+import '../../core/cloudstream/cloudstream_repository.dart';
+import '../../core/nuvio/data/nuvio_repository.dart';
 import '../extensions/providers/extensions_controller.dart';
+import '../home/presentation/home_provider.dart';
 import 'streamx_firebase_service.dart';
+import 'streamx_repos_config.dart';
 
 class StreamXAuthWrapper extends ConsumerStatefulWidget {
   final Widget child;
@@ -17,19 +27,20 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
   bool _checking = true, _unlocked = false, _setup = false, _adminTab = false, _showDash = false, _busy = false;
   String _status = 'login', _deviceId = '', _step = 'Preparing StreamX Prime...';
   double _progress = 0.0;
+
+  // Live App Update state
+  bool _updateAvailable = false;
+  bool _downloadingUpdate = false;
+  double _updateProgress = 0.0;
+  String _currentVersion = '1.0.0';
+
   final _nameCtrl = TextEditingController();
+  final _emailCtrl = TextEditingController();
+  final _passCtrl = TextEditingController();
+
   final _aNameCtrl = TextEditingController(text: 'Tariq');
   final _aEmailCtrl = TextEditingController(text: 'streamx.prime001@gmail.com');
   final _aPassCtrl = TextEditingController();
-
-  static const List<String> _repos = [
-    'https://raw.githubusercontent.com/recloudstream/cs-repos/master/repos.json',
-    'https://raw.githubusercontent.com/likdev256/likdev256-tamil-providers/master/repo.json',
-    'https://raw.githubusercontent.com/redblacktree/redblacktree-cloudstream/builds/repo.json',
-    'https://raw.githubusercontent.com/Rowdy-Avenger/Rowdycado-Extensions/builds/repo.json',
-    'https://raw.githubusercontent.com/Phisher98/cloudstream-extensions-phisher/builds/repo.json',
-    'https://raw.githubusercontent.com/SaurabhKaperwan/CSX/builds/repo.json',
-  ];
 
   @override
   void initState() {
@@ -40,8 +51,13 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
   Future<void> _init() async {
     final prefs = await SharedPreferences.getInstance();
     _nameCtrl.text = prefs.getString('streamx_user_name') ?? '';
+    _emailCtrl.text = prefs.getString('streamx_user_email') ?? '';
+    _passCtrl.text = prefs.getString('streamx_user_pass') ?? '';
+
     final res = await StreamXFirebaseService.instance.registerOrCheckUser();
-    final done = prefs.getBool('streamx_setup_v2_done') ?? false;
+    final done = prefs.getBool('streamx_setup_v3_done') ?? false;
+    await _checkForAppUpdate();
+
     if (!mounted) return;
     if (res['allowed'] == true) {
       setState(() {
@@ -61,49 +77,171 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
     }
   }
 
-  Future<void> _runSetup() async {
-    final prefs = await SharedPreferences.getInstance();
-    final ctrl = ref.read(extensionsControllerProvider.notifier);
-    for (int i = 0; i < _repos.length; i++) {
-      if (!mounted) return;
-      setState(() {
-        _progress = (i + 1) / (_repos.length + 2);
-        _step = 'Syncing Plugins (${i + 1}/${_repos.length})...';
-      });
-      try {
-        await ctrl.addRepository(_repos[i]).timeout(const Duration(seconds: 8));
-      } catch (_) {}
+  Future<void> _checkForAppUpdate() async {
+    try {
+      final info = await PackageInfo.fromPlatform();
+      _currentVersion = info.version;
+      final latest = StreamXFirebaseService.instance.latestAppVersion;
+      final url = StreamXFirebaseService.instance.updateApkUrl;
+      if (latest.isNotEmpty && url.startsWith('http') && latest != _currentVersion) {
+        if (mounted) setState(() => _updateAvailable = true);
+      }
+    } catch (_) {}
+  }
+
+  Future<void> _downloadAndInstallUpdate() async {
+    final url = StreamXFirebaseService.instance.updateApkUrl;
+    if (!url.startsWith('http') || _downloadingUpdate) return;
+    setState(() {
+      _downloadingUpdate = true;
+      _updateProgress = 0.05;
+    });
+    try {
+      final dir = await getTemporaryDirectory();
+      final savePath = '${dir.path}/StreamX_Prime_Update.apk';
+      await Dio().download(
+        url,
+        savePath,
+        onReceiveProgress: (rec, total) {
+          if (total > 0 && mounted) {
+            setState(() => _updateProgress = rec / total);
+          }
+        },
+      );
+      if (mounted) {
+        setState(() {
+          _downloadingUpdate = false;
+          _updateAvailable = false;
+        });
+      }
+      await OpenFile.open(savePath);
+    } catch (e) {
+      if (mounted) {
+        setState(() => _downloadingUpdate = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Update download error: $e')),
+        );
+      }
     }
+  }
+
+  // A-to-Z All 4 Engines Auto-Installation with Individual Fault Isolation & Permanent Storage
+  Future<void> _runSetup({bool force = false}) async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!force && (prefs.getBool('streamx_setup_v3_done') ?? false)) return;
+
     if (mounted) {
       setState(() {
-        _progress = 0.88;
-        _step = 'Saving A-to-Z Plugins Permanently...';
+        _setup = true;
+        _progress = 0.05;
+        _step = '1/4 Syncing SkyStream A-to-Z Repositories...';
+      });
+    }
+
+    // Engine 1: SkyStream
+    try {
+      final skyCtrl = ref.read(extensionsControllerProvider.notifier);
+      for (final repoUrl in StreamXAtoZRepos.defaultSkyStreamRepos) {
+        try {
+          await skyCtrl.addRepository(repoUrl).timeout(const Duration(seconds: 8));
+        } catch (_) {}
+      }
+      final st = ref.read(extensionsControllerProvider);
+      final skyPlugins = st.availablePlugins.values.expand((e) => e).toList();
+      if (skyPlugins.isNotEmpty) {
+        await skyCtrl.installPlugins(skyPlugins, quiet: true).timeout(const Duration(seconds: 18));
+      }
+    } catch (_) {}
+
+    // Engine 2: CloudStream (Including 18+ saved securely inside Family Mode vault)
+    if (mounted) {
+      setState(() {
+        _progress = 0.35;
+        _step = '2/4 Syncing CloudStream A-to-Z Extensions...';
       });
     }
     try {
-      final st = ref.read(extensionsControllerProvider);
-      final list = st.availablePlugins.values.expand((e) => e).take(40).toList();
-      if (list.isNotEmpty) {
-        await ctrl.installPlugins(list, quiet: true).timeout(const Duration(seconds: 15));
+      final csCtrl = ref.read(cloudStreamRepositoryProvider.notifier);
+      final csRepos = await StreamXAtoZRepos.getAllCloudStreamRepos(include18: true);
+      for (final r in csRepos) {
+        try {
+          await csCtrl.addRepository(r['url']!).timeout(const Duration(seconds: 8));
+        } catch (_) {}
+      }
+      final csState = ref.read(cloudStreamRepositoryProvider);
+      for (final repo in csState.repositories) {
+        for (final plugin in repo.plugins.take(25)) {
+          try {
+            await csCtrl.install(plugin).timeout(const Duration(seconds: 6));
+          } catch (_) {}
+        }
       }
     } catch (_) {}
-    await prefs.setBool('streamx_setup_v2_done', true);
+
+    // Engine 3: Nuvio Scrapers
+    if (mounted) {
+      setState(() {
+        _progress = 0.65;
+        _step = '3/4 Syncing Nuvio A-to-Z Plugins...';
+      });
+    }
+    try {
+      final nuvioCtrl = ref.read(nuvioRepositoryProvider.notifier);
+      for (final nUrl in StreamXAtoZRepos.defaultNuvioRepos) {
+        try {
+          await nuvioCtrl.addRepository(nUrl).timeout(const Duration(seconds: 8));
+        } catch (_) {}
+      }
+    } catch (_) {}
+
+    // Engine 4: Stremio Add-ons
+    if (mounted) {
+      setState(() {
+        _progress = 0.85;
+        _step = '4/4 Syncing Stremio A-to-Z Add-ons...';
+      });
+    }
+    try {
+      final stremioCtrl = ref.read(addonRepositoryProvider.notifier);
+      final allAddons = [
+        ...StreamXAtoZRepos.defaultStremioAddons,
+        ...StreamXAtoZRepos.adultStremioAddons,
+      ];
+      for (final aUrl in allAddons) {
+        try {
+          await stremioCtrl.addAddon(aUrl).timeout(const Duration(seconds: 8));
+        } catch (_) {}
+      }
+    } catch (_) {}
+
+    await prefs.setBool('streamx_setup_v3_done', true);
+    try {
+      ref.invalidate(homeDataProvider);
+    } catch (_) {}
+
     if (!mounted) return;
     setState(() {
       _progress = 1.0;
+      _step = 'All 4 Engines Saved Permanently!';
       _setup = false;
     });
   }
 
   Future<void> _loginCustomer() async {
-    if (_nameCtrl.text.trim().isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Enter Name or Mobile')));
+    if (_nameCtrl.text.trim().isEmpty || _emailCtrl.text.trim().isEmpty || _passCtrl.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter Username, Email, and Password')),
+      );
       return;
     }
     setState(() => _busy = true);
-    final res = await StreamXFirebaseService.instance.registerOrCheckUser(nameInput: _nameCtrl.text);
+    final res = await StreamXFirebaseService.instance.registerOrCheckUser(
+      nameInput: _nameCtrl.text,
+      emailInput: _emailCtrl.text,
+      passInput: _passCtrl.text,
+    );
     final prefs = await SharedPreferences.getInstance();
-    final done = prefs.getBool('streamx_setup_v2_done') ?? false;
+    final done = prefs.getBool('streamx_setup_v3_done') ?? false;
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -120,9 +258,13 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
 
   Future<void> _loginAdmin() async {
     setState(() => _busy = true);
-    final ok = await StreamXFirebaseService.instance.loginAsAdmin(_aNameCtrl.text, _aEmailCtrl.text, _aPassCtrl.text);
+    final ok = await StreamXFirebaseService.instance.loginAsAdmin(
+      _aNameCtrl.text,
+      _aEmailCtrl.text,
+      _aPassCtrl.text,
+    );
     final prefs = await SharedPreferences.getInstance();
-    final done = prefs.getBool('streamx_setup_v2_done') ?? false;
+    final done = prefs.getBool('streamx_setup_v3_done') ?? false;
     if (!mounted) return;
     setState(() => _busy = false);
     if (ok) {
@@ -133,8 +275,28 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       });
       if (!done) _runSetup();
     } else {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Invalid Admin Credentials')));
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Invalid Admin Credentials')),
+      );
     }
+  }
+
+  void _sendDetailsToWhatsApp() {
+    final uname = _nameCtrl.text.trim();
+    final uemail = _emailCtrl.text.trim();
+    final upass = _passCtrl.text.trim();
+    final msg = Uri.encodeComponent(
+      'Assalam-o-Alaikum Tariq bhai! Please activate my StreamX Prime Account (Rs. 150 Package):\n'
+      '• Username: $uname\n'
+      '• Email: $uemail\n'
+      '• Password: $upass\n'
+      '• Device ID: $_deviceId\n'
+      '(Attaching Rs. 150 payment screenshot below)',
+    );
+    launchUrl(
+      Uri.parse('https://wa.me/${StreamXFirebaseService.supportWhatsApp}?text=$msg'),
+      mode: LaunchMode.externalApplication,
+    );
   }
 
   Widget _logo(double s) => Container(
@@ -151,39 +313,69 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
             fit: BoxFit.cover,
             errorBuilder: (_, __, ___) => Container(
               color: const Color(0xFF162244),
-              child: const Icon(Icons.play_circle_fill_rounded, color: Color(0xFFFFC400), size: 54),
+              child: const Icon(Icons.play_circle_fill_rounded, color: Color(0xFFFFFC00), size: 54),
             ),
           ),
         ),
       );
+
   @override
   Widget build(BuildContext context) {
     if (_checking) {
-      return const Scaffold(backgroundColor: Color(0xFF090D1A), body: Center(child: CircularProgressIndicator(color: Color(0xFF00E5FF))));
+      return const Scaffold(
+        backgroundColor: Color(0xFF000000),
+        body: Center(child: CircularProgressIndicator(color: Color(0xFF00E5FF))),
+      );
     }
     if (_showDash) {
-      return StreamXAdminDashboardScreen(onClose: () => setState(() => _showDash = false));
+      return StreamXAdminDashboardScreen(
+        onClose: () => setState(() => _showDash = false),
+        onForceSyncAll: () {
+          setState(() => _showDash = false);
+          _runSetup(force: true);
+        },
+      );
     }
     if (_unlocked && _setup) {
       return Scaffold(
-        backgroundColor: const Color(0xFF090D1A),
+        backgroundColor: const Color(0xFF000000),
         body: SafeArea(
           child: Padding(
             padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                _logo(110),
-                const SizedBox(height: 22),
-                const Text('STREAMX PRIME', style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 1.4)),
+                _logo(105),
+                const SizedBox(height: 20),
+                const Text(
+                  'STREAMX PRIME',
+                  style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 1.4),
+                ),
                 const SizedBox(height: 10),
-                const Text('First-Time Smart Setup (One-Time Only)', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFFFFC400), fontSize: 17, fontWeight: FontWeight.bold)),
+                const Text(
+                  'A-to-Z 4-Engine Auto Setup (One-Time Only)',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Color(0xFFFFFC00), fontSize: 16, fontWeight: FontWeight.bold),
+                ),
                 const SizedBox(height: 8),
-                const Text('CloudStream, Stremio & Nuvio plugins are being saved permanently.', textAlign: TextAlign.center, style: TextStyle(color: Colors.white70, fontSize: 14)),
-                const SizedBox(height: 28),
-                LinearProgressIndicator(value: _progress > 0 ? _progress : null, minHeight: 12, backgroundColor: Colors.white12, color: const Color(0xFF00E5FF)),
+                const Text(
+                  'SkyStream • CloudStream • Nuvio • Stremio plugins are being saved permanently (Zero Reset).',
+                  textAlign: TextAlign.center,
+                  style: TextStyle(color: Colors.white70, fontSize: 13),
+                ),
+                const SizedBox(height: 26),
+                LinearProgressIndicator(
+                  value: _progress > 0 ? _progress : null,
+                  minHeight: 12,
+                  backgroundColor: Colors.white12,
+                  color: const Color(0xFF00E5FF),
+                ),
                 const SizedBox(height: 14),
-                Text(_step, textAlign: TextAlign.center, style: const TextStyle(color: Color(0xFF00E5FF), fontSize: 14, fontWeight: FontWeight.w600)),
+                Text(
+                  _step,
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Color(0xFF00E5FF), fontSize: 14, fontWeight: FontWeight.w600),
+                ),
               ],
             ),
           ),
@@ -194,6 +386,66 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       return Stack(
         children: [
           widget.child,
+          // In-App Live Update Banner (Appears when Tariq pushes a new version)
+          if (_updateAvailable)
+            Positioned(
+              top: MediaQuery.of(context).padding.top + 8,
+              left: 12,
+              right: 12,
+              child: Material(
+                color: Colors.transparent,
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0F172A),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: const Color(0xFFFFFC00), width: 1.5),
+                    boxShadow: const [BoxShadow(color: Colors.black87, blurRadius: 12)],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          const Icon(Icons.system_update_rounded, color: Color(0xFFFFFC00), size: 24),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  'New Update v${StreamXFirebaseService.instance.latestAppVersion} Available!',
+                                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                                ),
+                                if (StreamXFirebaseService.instance.updateNotes.isNotEmpty)
+                                  Text(
+                                    StreamXFirebaseService.instance.updateNotes,
+                                    style: const TextStyle(color: Colors.white70, fontSize: 11),
+                                  ),
+                              ],
+                            ),
+                          ),
+                          if (!_downloadingUpdate)
+                            ElevatedButton(
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFFFFFC00),
+                                foregroundColor: Colors.black,
+                              ),
+                              onPressed: _downloadAndInstallUpdate,
+                              child: const Text('Update Now', style: TextStyle(fontWeight: FontWeight.w900)),
+                            ),
+                        ],
+                      ),
+                      if (_downloadingUpdate) ...[
+                        const SizedBox(height: 8),
+                        LinearProgressIndicator(value: _updateProgress, color: const Color(0xFF00E5FF)),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          // Floating TARIQ ADMIN Button (Only visible to Tariq)
           if (StreamXFirebaseService.instance.isAdmin)
             Positioned(
               left: 12,
@@ -202,7 +454,10 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
                 onTap: () => setState(() => _showDash = true),
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
-                  decoration: BoxDecoration(color: const Color(0xFFFFC400), borderRadius: BorderRadius.circular(20)),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFFFFFC00),
+                    borderRadius: BorderRadius.circular(20),
+                  ),
                   child: const Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -217,8 +472,10 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
         ],
       );
     }
+
+    // Pure Black & White Login / Registration + Rs. 150 Payment Screen
     return Scaffold(
-      backgroundColor: const Color(0xFF090D1A),
+      backgroundColor: const Color(0xFF000000),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
@@ -227,24 +484,38 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
             children: [
               Center(child: _logo(92)),
               const SizedBox(height: 12),
-              const Text('STREAMX PRIME', textAlign: TextAlign.center, style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 1.4)),
+              const Text(
+                'STREAMX PRIME',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 1.4),
+              ),
               const SizedBox(height: 4),
-              const Text('4K Movies • Dramas • All-Country Live TV • Watch Party', textAlign: TextAlign.center, style: TextStyle(color: Color(0xFF00E5FF), fontSize: 13, fontWeight: FontWeight.w600)),
+              const Text(
+                '4K Movies • Dramas • All-Country Live TV • Zero Reset',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Colors.white70, fontSize: 12, fontWeight: FontWeight.w600),
+              ),
               const SizedBox(height: 18),
               Row(
                 children: [
                   Expanded(
                     child: ElevatedButton(
                       onPressed: () => setState(() => _adminTab = false),
-                      style: ElevatedButton.styleFrom(backgroundColor: !_adminTab ? const Color(0xFF00E5FF) : Colors.white10, foregroundColor: !_adminTab ? Colors.black : Colors.white),
-                      child: const Text('Customer Login', style: TextStyle(fontWeight: FontWeight.bold)),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: !_adminTab ? Colors.white : Colors.white12,
+                        foregroundColor: !_adminTab ? Colors.black : Colors.white,
+                      ),
+                      child: const Text('Customer Account', style: TextStyle(fontWeight: FontWeight.bold)),
                     ),
                   ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: ElevatedButton(
                       onPressed: () => setState(() => _adminTab = true),
-                      style: ElevatedButton.styleFrom(backgroundColor: _adminTab ? const Color(0xFFFFC400) : Colors.white10, foregroundColor: _adminTab ? Colors.black : Colors.white),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _adminTab ? const Color(0xFFFFFC00) : Colors.white12,
+                        foregroundColor: _adminTab ? Colors.black : Colors.white,
+                      ),
                       child: const Text('Admin Panel', style: TextStyle(fontWeight: FontWeight.bold)),
                     ),
                   ),
@@ -254,64 +525,122 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
               if (!_adminTab) ...[
                 Container(
                   padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(color: Colors.white.withOpacity(0.06), borderRadius: BorderRadius.circular(16)),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0E0E0E),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: Colors.white24),
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      Text(_status == 'pending' ? 'Activation Pending Approval' : (_status == 'expired' ? 'Subscription Expired' : 'Enter Account Details'), style: const TextStyle(color: Color(0xFFFFC400), fontSize: 18, fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 6),
-                      Text('Device ID: $_deviceId', style: const TextStyle(color: Colors.white60, fontSize: 12)),
+                      Text(
+                        _status == 'pending'
+                            ? 'Account Created • Waiting Admin Activation'
+                            : (_status == 'expired'
+                                ? 'Package Expired • Renew Rs. 150'
+                                : (_status == 'blocked' ? 'Account Blocked by Admin' : 'Create One-Device Account')),
+                        style: const TextStyle(color: Color(0xFFFFFC00), fontSize: 16, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 4),
+                      Text('Locked Device ID: $_deviceId', style: const TextStyle(color: Colors.white60, fontSize: 12)),
                       const SizedBox(height: 12),
                       TextField(
                         controller: _nameCtrl,
                         style: const TextStyle(color: Colors.white),
-                        decoration: const InputDecoration(labelText: 'Your Name or Mobile Number', labelStyle: TextStyle(color: Colors.white70), prefixIcon: Icon(Icons.person, color: Color(0xFF00E5FF))),
+                        decoration: const InputDecoration(
+                          labelText: 'Username',
+                          labelStyle: TextStyle(color: Colors.white70),
+                          prefixIcon: Icon(Icons.person, color: Colors.white),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _emailCtrl,
+                        keyboardType: TextInputType.emailAddress,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: const InputDecoration(
+                          labelText: 'Email Address',
+                          labelStyle: TextStyle(color: Colors.white70),
+                          prefixIcon: Icon(Icons.email, color: Colors.white),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextField(
+                        controller: _passCtrl,
+                        obscureText: true,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: const InputDecoration(
+                          labelText: 'Password',
+                          labelStyle: TextStyle(color: Colors.white70),
+                          prefixIcon: Icon(Icons.lock, color: Colors.white),
+                        ),
                       ),
                       const SizedBox(height: 14),
                       SizedBox(
-                        height: 50,
+                        height: 48,
                         child: ElevatedButton(
                           onPressed: _busy ? null : _loginCustomer,
-                          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF00E5FF), foregroundColor: Colors.black),
-                          child: _busy ? const CircularProgressIndicator(color: Colors.black) : const Text('Continue / Refresh Status', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: Colors.white,
+                            foregroundColor: Colors.black,
+                          ),
+                          child: _busy
+                              ? const CircularProgressIndicator(color: Colors.black)
+                              : Text(
+                                  _status == 'login' ? 'Create Account / Submit' : 'Refresh Activation Status',
+                                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+                                ),
                         ),
                       ),
                     ],
                   ),
                 ),
                 const SizedBox(height: 16),
+                // Payment & WhatsApp Screenshot Card (Rs. 150 Fee)
                 Container(
                   padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(color: const Color(0xFF121D3D), borderRadius: BorderRadius.circular(16), border: Border.all(color: const Color(0xFFFFC400).withOpacity(0.5))),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF111111),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: const Color(0xFFFFFC00), width: 1.3),
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Text('Subscription & Instant Activation', style: TextStyle(color: Color(0xFFFFC400), fontSize: 17, fontWeight: FontWeight.bold)),
+                      const Text(
+                        'Monthly Subscription Fee: Rs. 150',
+                        style: TextStyle(color: Color(0xFFFFFC00), fontSize: 18, fontWeight: FontWeight.w900),
+                      ),
                       const SizedBox(height: 8),
-                      const Text('Account Title: TARIQ AHMAD\nEasyPaisa / WhatsApp: 03296242076\nEmail: streamx.prime001@gmail.com', style: TextStyle(color: Colors.white, fontSize: 15, height: 1.5)),
+                      const Text(
+                        'Account Title: TARIQ AHMAD\nEasyPaisa / JazzCash: 03296242076\n\nSend Rs. 150 fee and tap WhatsApp below to send your Username, Email, Password & Payment Screenshot for instant activation:',
+                        style: TextStyle(color: Colors.white, fontSize: 14, height: 1.45),
+                      ),
                       const SizedBox(height: 12),
                       Row(
                         children: [
                           Expanded(
                             child: OutlinedButton.icon(
                               onPressed: () {
-                                Clipboard.setData(const ClipboardData(text: '03296242076'));
-                                ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Copied: 03296242076')));
+                                Clipboard.setData(const ClipboardData(text: StreamXFirebaseService.easyPaisaNumber));
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(content: Text('Copied: 03296242076')),
+                                );
                               },
-                              icon: const Icon(Icons.copy, size: 18, color: Color(0xFFFFC400)),
-                              label: const Text('Copy Number', style: TextStyle(color: Colors.white)),
+                              icon: const Icon(Icons.copy, size: 17, color: Color(0xFFFFFC00)),
+                              label: const Text('Copy 03296242076', style: TextStyle(color: Colors.white, fontSize: 12)),
                             ),
                           ),
-                          const SizedBox(width: 10),
+                          const SizedBox(width: 8),
                           Expanded(
                             child: ElevatedButton.icon(
-                              onPressed: () {
-                                final msg = Uri.encodeComponent('Assalam-o-Alaikum Tariq bhai, activate StreamX Prime ID: $_deviceId (${_nameCtrl.text})');
-                                launchUrl(Uri.parse('https://wa.me/923296242076?text=$msg'), mode: LaunchMode.externalApplication);
-                              },
+                              onPressed: _sendDetailsToWhatsApp,
                               icon: const Icon(Icons.chat, size: 18),
-                              label: const Text('WhatsApp Admin', style: TextStyle(fontWeight: FontWeight.bold)),
-                              style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFF25D366), foregroundColor: Colors.black),
+                              label: const Text('WhatsApp + Screenshot', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12)),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: const Color(0xFF25D366),
+                                foregroundColor: Colors.black,
+                              ),
                             ),
                           ),
                         ],
@@ -322,24 +651,49 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
               ] else ...[
                 Container(
                   padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(color: Colors.white.withOpacity(0.06), borderRadius: BorderRadius.circular(16)),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF0E0E0E),
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(color: Colors.white24),
+                  ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Text('Tariq Admin Control Portal', style: TextStyle(color: Color(0xFFFFC400), fontSize: 18, fontWeight: FontWeight.bold)),
+                      const Text(
+                        'Tariq Admin Control Portal',
+                        style: TextStyle(color: Color(0xFFFFFC00), fontSize: 18, fontWeight: FontWeight.bold),
+                      ),
                       const SizedBox(height: 12),
-                      TextField(controller: _aNameCtrl, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'Admin Name', labelStyle: TextStyle(color: Colors.white70))),
+                      TextField(
+                        controller: _aNameCtrl,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: const InputDecoration(labelText: 'Admin Name', labelStyle: TextStyle(color: Colors.white70)),
+                      ),
                       const SizedBox(height: 10),
-                      TextField(controller: _aEmailCtrl, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'Admin Email', labelStyle: TextStyle(color: Colors.white70))),
+                      TextField(
+                        controller: _aEmailCtrl,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: const InputDecoration(labelText: 'Admin Email', labelStyle: TextStyle(color: Colors.white70)),
+                      ),
                       const SizedBox(height: 10),
-                      TextField(controller: _aPassCtrl, obscureText: true, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'Admin Password', labelStyle: TextStyle(color: Colors.white70))),
+                      TextField(
+                        controller: _aPassCtrl,
+                        obscureText: true,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: const InputDecoration(labelText: 'Admin Password', labelStyle: TextStyle(color: Colors.white70)),
+                      ),
                       const SizedBox(height: 14),
                       SizedBox(
-                        height: 50,
+                        height: 48,
                         child: ElevatedButton(
                           onPressed: _busy ? null : _loginAdmin,
-                          style: ElevatedButton.styleFrom(backgroundColor: const Color(0xFFFFC400), foregroundColor: Colors.black),
-                          child: _busy ? const CircularProgressIndicator(color: Colors.black) : const Text('Open Full Admin Dashboard', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900)),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFFFFFC00),
+                            foregroundColor: Colors.black,
+                          ),
+                          child: _busy
+                              ? const CircularProgressIndicator(color: Colors.black)
+                              : const Text('Open Full Admin Dashboard', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900)),
                         ),
                       ),
                     ],
@@ -353,22 +707,32 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
     );
   }
 }
+
 class StreamXAdminDashboardScreen extends StatefulWidget {
   final VoidCallback onClose;
-  const StreamXAdminDashboardScreen({super.key, required this.onClose});
+  final VoidCallback onForceSyncAll;
+  const StreamXAdminDashboardScreen({
+    super.key,
+    required this.onClose,
+    required this.onForceSyncAll,
+  });
   @override
   State<StreamXAdminDashboardScreen> createState() => _StreamXAdminDashboardScreenState();
 }
 
 class _StreamXAdminDashboardScreenState extends State<StreamXAdminDashboardScreen> {
   UsersMap _users = {};
-  bool _loading = true, _showReset = false, _editAdult = false;
+  bool _loading = true, _showReset = false, _showUpdatePush = false, _editAdult = true;
   String? _editId;
   String _editStatus = 'active';
   final _daysCtrl = TextEditingController(text: '30');
-  final _priceCtrl = TextEditingController(text: '500');
+  final _priceCtrl = TextEditingController(text: '150');
   final _passCtrl = TextEditingController();
   final _pinCtrl = TextEditingController();
+
+  final _updVerCtrl = TextEditingController();
+  final _updUrlCtrl = TextEditingController();
+  final _updNotesCtrl = TextEditingController();
 
   @override
   void initState() {
@@ -379,24 +743,38 @@ class _StreamXAdminDashboardScreenState extends State<StreamXAdminDashboardScree
   Future<void> _reload() async {
     setState(() => _loading = true);
     await StreamXFirebaseService.instance.loadConfig();
+    _updVerCtrl.text = StreamXFirebaseService.instance.latestAppVersion;
+    _updUrlCtrl.text = StreamXFirebaseService.instance.updateApkUrl;
+    _updNotesCtrl.text = StreamXFirebaseService.instance.updateNotes;
     final u = await StreamXFirebaseService.instance.fetchAllUsers();
     if (!mounted) return;
-    setState(() { _users = u; _loading = false; });
+    setState(() {
+      _users = u;
+      _loading = false;
+    });
   }
 
   void _openEdit(String id, JsonMap u) {
     _daysCtrl.text = '${u['packageDays'] ?? 30}';
-    _priceCtrl.text = '${u['packagePrice'] ?? 500}';
-    _editAdult = u['adultEnabled'] == true;
+    _priceCtrl.text = '${u['packagePrice'] ?? 150}';
+    _editAdult = u['adultEnabled'] != false;
     final st = '${u['status'] ?? 'active'}';
     _editStatus = ['active', 'pending', 'blocked'].contains(st) ? st : 'active';
-    setState(() { _editId = id; _showReset = false; });
+    setState(() {
+      _editId = id;
+      _showReset = false;
+      _showUpdatePush = false;
+    });
   }
 
   void _openReset() {
     _passCtrl.text = StreamXFirebaseService.instance.adminPass;
     _pinCtrl.text = StreamXFirebaseService.instance.adminPin;
-    setState(() { _showReset = true; _editId = null; });
+    setState(() {
+      _showReset = true;
+      _editId = null;
+      _showUpdatePush = false;
+    });
   }
 
   @override
@@ -408,64 +786,302 @@ class _StreamXAdminDashboardScreenState extends State<StreamXAdminDashboardScree
       if (u['status'] == 'active') act++;
     }
     return Scaffold(
-      backgroundColor: const Color(0xFF090D1A),
+      backgroundColor: const Color(0xFF000000),
       appBar: AppBar(
-        backgroundColor: const Color(0xFF121D3D),
+        backgroundColor: const Color(0xFF111111),
         title: const Text('Tariq Admin Panel', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
         actions: [
-          IconButton(onPressed: _openReset, icon: const Icon(Icons.key, color: Color(0xFFFFC400))),
+          IconButton(
+            tooltip: 'Push App Update',
+            onPressed: () => setState(() {
+              _showUpdatePush = true;
+              _editId = null;
+              _showReset = false;
+            }),
+            icon: const Icon(Icons.system_update_alt, color: Color(0xFF00E5FF)),
+          ),
+          IconButton(onPressed: _openReset, icon: const Icon(Icons.key, color: Color(0xFFFFFC00))),
           IconButton(onPressed: _reload, icon: const Icon(Icons.refresh, color: Colors.white)),
-          TextButton(onPressed: widget.onClose, child: const Text('Open App', style: TextStyle(color: Color(0xFF00E5FF), fontWeight: FontWeight.bold))),
+          TextButton(
+            onPressed: widget.onClose,
+            child: const Text('Open App', style: TextStyle(color: Color(0xFF00E5FF), fontWeight: FontWeight.bold)),
+          ),
         ],
       ),
-      body: Stack(children: [
-        _loading ? const Center(child: CircularProgressIndicator()) : ListView(padding: const EdgeInsets.all(14), children: [
-          Row(children: [
-            _card('Users', '${_users.length}', const Color(0xFF00E5FF)),
-            const SizedBox(width: 8),
-            _card('Active', '$act', Colors.greenAccent),
-            const SizedBox(width: 8),
-            _card('Revenue', 'Rs.$rev', const Color(0xFFFFC400)),
-          ]),
-          const SizedBox(height: 12),
-          SwitchListTile(title: const Text('Global 18+ VIP Section', style: TextStyle(color: Colors.white)), value: fb.global18PlusEnabled, onChanged: (v) async { await fb.updateGlobalConfig({'global18Plus': v}); setState(() {}); }),
-          SwitchListTile(title: const Text('All-Country Live TV Hub', style: TextStyle(color: Colors.white)), value: fb.liveTvEnabled, onChanged: (v) async { await fb.updateGlobalConfig({'liveTv': v}); setState(() {}); }),
-          const SizedBox(height: 10),
-          const Text('Customers (Tap to Set Days & PKR)', style: TextStyle(color: Color(0xFFFFC400), fontWeight: FontWeight.bold)),
-          ..._users.entries.map((e) {
-            final u = e.value;
-            return Card(color: Colors.white.withOpacity(0.06), child: ListTile(
-              onTap: () => _openEdit(e.key, u),
-              title: Text('${u['name'] ?? 'User'} (${u['status'] ?? 'pending'})', style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-              subtitle: Text('ID: ${e.key} | ${u['packageDays'] ?? 0} Days | Rs.${u['packagePrice'] ?? 0}', style: const TextStyle(color: Colors.white70, fontSize: 12)),
-              trailing: const Icon(Icons.edit, color: Color(0xFF00E5FF)),
-            ));
-          }),
-        ]),
-        if (_editId != null) Container(color: Colors.black87, alignment: Alignment.center, padding: const EdgeInsets.all(18), child: Card(color: const Color(0xFF121D3D), child: Padding(padding: const EdgeInsets.all(16), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          Text('Manage: ${_users[_editId]?['name'] ?? _editId}', style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
-          TextField(controller: _daysCtrl, keyboardType: TextInputType.number, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'Package Days (30, 90, 365)')),
-          TextField(controller: _priceCtrl, keyboardType: TextInputType.number, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'Package Fee (PKR)')),
-          DropdownButtonFormField<String>(value: _editStatus, dropdownColor: const Color(0xFF121D3D), style: const TextStyle(color: Colors.white), items: const [DropdownMenuItem(value: 'active', child: Text('Active')), DropdownMenuItem(value: 'pending', child: Text('Pending')), DropdownMenuItem(value: 'blocked', child: Text('Blocked'))], onChanged: (v) => setState(() => _editStatus = v ?? 'active')),
-          SwitchListTile(title: const Text('Allow 18+ VIP', style: TextStyle(color: Colors.white)), value: _editAdult, onChanged: (v) => setState(() => _editAdult = v)),
-          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-            TextButton(onPressed: () => setState(() => _editId = null), child: const Text('Cancel', style: TextStyle(color: Colors.white70))),
-            TextButton(onPressed: () async { final id = _editId!; setState(() => _editId = null); await fb.deleteUser(id); _reload(); }, child: const Text('Delete', style: TextStyle(color: Colors.redAccent))),
-            ElevatedButton(onPressed: () async { final id = _editId!; setState(() => _editId = null); await fb.updateUserPackage(id, status: _editStatus, days: int.tryParse(_daysCtrl.text) ?? 30, pricePkr: int.tryParse(_priceCtrl.text) ?? 0, adultEnabled: _editAdult); _reload(); }, child: const Text('Save')),
-          ]),
-        ])))),
-        if (_showReset) Container(color: Colors.black87, alignment: Alignment.center, padding: const EdgeInsets.all(18), child: Card(color: const Color(0xFF121D3D), child: Padding(padding: const EdgeInsets.all(16), child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-          const Text('Reset Admin Password & VIP PIN', style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold)),
-          TextField(controller: _passCtrl, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'New Admin Password')),
-          TextField(controller: _pinCtrl, keyboardType: TextInputType.number, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'New 18+ VIP PIN')),
-          Row(mainAxisAlignment: MainAxisAlignment.end, children: [
-            TextButton(onPressed: () => setState(() => _showReset = false), child: const Text('Cancel', style: TextStyle(color: Colors.white70))),
-            ElevatedButton(onPressed: () async { setState(() => _showReset = false); await fb.updateAdminCredentials(newPass: _passCtrl.text, newPin: _pinCtrl.text); }, child: const Text('Update')),
-          ]),
-        ])))),
-      ]),
+      body: Stack(
+        children: [
+          _loading
+              ? const Center(child: CircularProgressIndicator())
+              : ListView(
+                  padding: const EdgeInsets.all(14),
+                  children: [
+                    Row(
+                      children: [
+                        _card('Users', '${_users.length}', const Color(0xFF00E5FF)),
+                        const SizedBox(width: 8),
+                        _card('Active', '$act', Colors.greenAccent),
+                        const SizedBox(width: 8),
+                        _card('Revenue', 'Rs.$rev', const Color(0xFFFFFC00)),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: const Color(0xFF00E5FF),
+                        foregroundColor: Colors.black,
+                      ),
+                      onPressed: widget.onForceSyncAll,
+                      icon: const Icon(Icons.sync),
+                      label: const Text('Re-Sync All 4 Engines (A-to-Z Plugins)', style: TextStyle(fontWeight: FontWeight.w900)),
+                    ),
+                    const SizedBox(height: 8),
+                    SwitchListTile(
+                      title: const Text('Global 18+ VIP Access', style: TextStyle(color: Colors.white)),
+                      value: fb.global18PlusEnabled,
+                      onChanged: (v) async {
+                        await fb.updateGlobalConfig({'global18Plus': v});
+                        setState(() {});
+                      },
+                    ),
+                    SwitchListTile(
+                      title: const Text('All-Country Live TV Hub', style: TextStyle(color: Colors.white)),
+                      value: fb.liveTvEnabled,
+                      onChanged: (v) async {
+                        await fb.updateGlobalConfig({'liveTv': v});
+                        setState(() {});
+                      },
+                    ),
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Customers (Tap to Activate 30 Days / Block / Delete)',
+                      style: TextStyle(color: Color(0xFFFFFC00), fontWeight: FontWeight.bold),
+                    ),
+                    const SizedBox(height: 6),
+                    ..._users.entries.map((e) {
+                      final u = e.value;
+                      return Card(
+                        color: const Color(0xFF141414),
+                        child: ListTile(
+                          onTap: () => _openEdit(e.key, u),
+                          title: Text(
+                            '${u['name'] ?? 'User'} (${u['status'] ?? 'pending'})',
+                            style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                          ),
+                          subtitle: Text(
+                            'Email: ${u['email'] ?? '-'} | Pass: ${u['password'] ?? '-'}\nID: ${e.key} | ${u['packageDays'] ?? 30} Days | Rs.${u['packagePrice'] ?? 150}',
+                            style: const TextStyle(color: Colors.white70, fontSize: 11),
+                          ),
+                          trailing: const Icon(Icons.edit, color: Color(0xFF00E5FF)),
+                        ),
+                      );
+                    }),
+                  ],
+                ),
+          if (_editId != null)
+            Container(
+              color: Colors.black87,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.all(18),
+              child: Card(
+                color: const Color(0xFF141414),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        'Manage: ${_users[_editId]?['name'] ?? _editId}',
+                        style: const TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold),
+                      ),
+                      const SizedBox(height: 8),
+                      TextField(
+                        controller: _daysCtrl,
+                        keyboardType: TextInputType.number,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: const InputDecoration(labelText: 'Package Days (30, 90, 365)'),
+                      ),
+                      TextField(
+                        controller: _priceCtrl,
+                        keyboardType: TextInputType.number,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: const InputDecoration(labelText: 'Package Fee (PKR)'),
+                      ),
+                      DropdownButtonFormField<String>(
+                        value: _editStatus,
+                        dropdownColor: const Color(0xFF141414),
+                        style: const TextStyle(color: Colors.white),
+                        items: const [
+                          DropdownMenuItem(value: 'active', child: Text('Active')),
+                          DropdownMenuItem(value: 'pending', child: Text('Pending')),
+                          DropdownMenuItem(value: 'blocked', child: Text('Blocked')),
+                        ],
+                        onChanged: (v) => setState(() => _editStatus = v ?? 'active'),
+                      ),
+                      SwitchListTile(
+                        title: const Text('Allow 18+ VIP', style: TextStyle(color: Colors.white)),
+                        value: _editAdult,
+                        onChanged: (v) => setState(() => _editAdult = v),
+                      ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          TextButton(
+                            onPressed: () => setState(() => _editId = null),
+                            child: const Text('Cancel', style: TextStyle(color: Colors.white70)),
+                          ),
+                          TextButton(
+                            onPressed: () async {
+                              final id = _editId!;
+                              setState(() => _editId = null);
+                              await fb.deleteUser(id);
+                              _reload();
+                            },
+                            child: const Text('Delete', style: TextStyle(color: Colors.redAccent)),
+                          ),
+                          ElevatedButton(
+                            onPressed: () async {
+                              final id = _editId!;
+                              setState(() => _editId = null);
+                              await fb.updateUserPackage(
+                                id,
+                                status: _editStatus,
+                                days: int.tryParse(_daysCtrl.text) ?? 30,
+                                pricePkr: int.tryParse(_priceCtrl.text) ?? 150,
+                                adultEnabled: _editAdult,
+                              );
+                              _reload();
+                            },
+                            child: const Text('Save'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          if (_showReset)
+            Container(
+              color: Colors.black87,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.all(18),
+              child: Card(
+                color: const Color(0xFF141414),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'Reset Admin Password & PIN',
+                        style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.bold),
+                      ),
+                      TextField(
+                        controller: _passCtrl,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: const InputDecoration(labelText: 'New Admin Password'),
+                      ),
+                      TextField(
+                        controller: _pinCtrl,
+                        keyboardType: TextInputType.number,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: const InputDecoration(labelText: 'New PIN'),
+                      ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          TextButton(
+                            onPressed: () => setState(() => _showReset = false),
+                            child: const Text('Cancel', style: TextStyle(color: Colors.white70)),
+                          ),
+                          ElevatedButton(
+                            onPressed: () async {
+                              setState(() => _showReset = false);
+                              await fb.updateAdminCredentials(newPass: _passCtrl.text, newPin: _pinCtrl.text);
+                            },
+                            child: const Text('Update'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          if (_showUpdatePush)
+            Container(
+              color: Colors.black87,
+              alignment: Alignment.center,
+              padding: const EdgeInsets.all(18),
+              child: Card(
+                color: const Color(0xFF141414),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Text(
+                        'Push Live App Update to Customers',
+                        style: TextStyle(color: Color(0xFF00E5FF), fontSize: 17, fontWeight: FontWeight.bold),
+                      ),
+                      TextField(
+                        controller: _updVerCtrl,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: const InputDecoration(labelText: 'New Version (e.g. 1.0.2)'),
+                      ),
+                      TextField(
+                        controller: _updUrlCtrl,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: const InputDecoration(labelText: 'Direct APK Download Link (https://...)'),
+                      ),
+                      TextField(
+                        controller: _updNotesCtrl,
+                        style: const TextStyle(color: Colors.white),
+                        decoration: const InputDecoration(labelText: 'Update Notes'),
+                      ),
+                      Row(
+                        mainAxisAlignment: MainAxisAlignment.end,
+                        children: [
+                          TextButton(
+                            onPressed: () => setState(() => _showUpdatePush = false),
+                            child: const Text('Cancel', style: TextStyle(color: Colors.white70)),
+                          ),
+                          ElevatedButton(
+                            onPressed: () async {
+                              setState(() => _showUpdatePush = false);
+                              await fb.pushAppUpdate(
+                                version: _updVerCtrl.text,
+                                apkUrl: _updUrlCtrl.text,
+                                notes: _updNotesCtrl.text,
+                              );
+                            },
+                            child: const Text('Push Update'),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
     );
   }
 
-  Widget _card(String l, String v, Color c) => Expanded(child: Container(padding: const EdgeInsets.all(12), decoration: BoxDecoration(color: const Color(0xFF121D3D), borderRadius: BorderRadius.circular(12)), child: Column(children: [Text(v, style: TextStyle(color: c, fontSize: 17, fontWeight: FontWeight.w900)), Text(l, style: const TextStyle(color: Colors.white70, fontSize: 12))])));
+  Widget _card(String l, String v, Color c) => Expanded(
+        child: Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(color: const Color(0xFF141414), borderRadius: BorderRadius.circular(12)),
+          child: Column(
+            children: [
+              Text(v, style: TextStyle(color: c, fontSize: 17, fontWeight: FontWeight.w900)),
+              Text(l, style: const TextStyle(color: Colors.white70, fontSize: 12)),
+            ],
+          ),
+        ),
+      );
 }

@@ -1,21 +1,27 @@
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vlc_player/vlc_player.dart';
+import '../home/presentation/home_provider.dart';
 import 'streamx_firebase_service.dart';
 
 typedef StrMap = Map<String, String>;
 typedef DynMap = Map<String, dynamic>;
 
-class StreamXSideHubOverlay extends StatefulWidget {
+class StreamXSideHubOverlay extends ConsumerStatefulWidget {
   final Widget child;
   const StreamXSideHubOverlay({super.key, required this.child});
   @override
-  State<StreamXSideHubOverlay> createState() => _StreamXSideHubOverlayState();
+  ConsumerState<StreamXSideHubOverlay> createState() => _StreamXSideHubOverlayState();
 }
 
-class _StreamXSideHubOverlayState extends State<StreamXSideHubOverlay> with WidgetsBindingObserver {
-  bool _open = false, _adultUnlocked = false, _bgMusic = true, _aiSub = true, _voiceBoost = true, _full = false;
+class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> with WidgetsBindingObserver {
+  bool _open = false;
+  bool _bgMusic = true;
+  bool _aiSub = true;
+  bool _voiceBoost = true;
+  bool _full = false;
   int _tab = 0;
   String _cat = 'All', _q = '';
   VlcPlayerController? _vlc;
@@ -23,7 +29,6 @@ class _StreamXSideHubOverlayState extends State<StreamXSideHubOverlay> with Widg
   final _roomCtrl = TextEditingController(text: 'SX786');
   final _chatCtrl = TextEditingController();
   final _titleCtrl = TextEditingController(text: 'StreamX Prime Cinema');
-  final _pinCtrl = TextEditingController();
   List<DynMap> _msgs = [];
 
   final List<StrMap> _channels = [
@@ -68,18 +73,28 @@ class _StreamXSideHubOverlayState extends State<StreamXSideHubOverlay> with Widg
       if (res.data is Map && res.data['channels'] is List) {
         for (final item in (res.data['channels'] as List)) {
           if (item is Map) {
-            _channels.insert(0, {'name': '${item['name'] ?? 'Live'}', 'cat': '${item['cat'] ?? 'World'}', 'url': '${item['url'] ?? ''}'});
+            _channels.insert(0, {
+              'name': '${item['name'] ?? 'Live'}',
+              'cat': '${item['cat'] ?? 'World'}',
+              'url': '${item['url'] ?? ''}',
+            });
           }
         }
-        if (mounted) setState(() {});
       }
+      if (mounted) setState(() {});
     } catch (_) {}
   }
 
   Future<void> _play(StrMap ch) async {
     final old = _vlc;
-    final ctrl = VlcPlayerController(mediaSource: VlcMediaSource(uri: Uri.parse(ch['url']!)), autoPlay: true);
-    setState(() { _active = ch; _vlc = ctrl; });
+    final ctrl = VlcPlayerController(
+      mediaSource: VlcMediaSource(uri: Uri.parse(ch['url']!)),
+      autoPlay: true,
+    );
+    setState(() {
+      _active = ch;
+      _vlc = ctrl;
+    });
     old?.dispose();
   }
 
@@ -87,7 +102,10 @@ class _StreamXSideHubOverlayState extends State<StreamXSideHubOverlay> with Widg
     setState(() => _full = !_full);
     if (_full) {
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-      await SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
+      await SystemChrome.setPreferredOrientations([
+        DeviceOrientation.landscapeLeft,
+        DeviceOrientation.landscapeRight,
+      ]);
     } else {
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
       await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
@@ -97,12 +115,17 @@ class _StreamXSideHubOverlayState extends State<StreamXSideHubOverlay> with Widg
   Future<void> _syncParty() async {
     final r = _roomCtrl.text.trim();
     if (r.isEmpty) return;
-    await StreamXFirebaseService.instance.createOrUpdateWatchParty(r, {'title': _titleCtrl.text.trim(), 'updatedAt': DateTime.now().millisecondsSinceEpoch});
+    await StreamXFirebaseService.instance.createOrUpdateWatchParty(r, {
+      'title': _titleCtrl.text.trim(),
+      'updatedAt': DateTime.now().millisecondsSinceEpoch,
+    });
     final d = await StreamXFirebaseService.instance.getWatchParty(r);
     if (!mounted || d == null) return;
     final list = <DynMap>[];
     if (d['chat'] is Map) {
-      (d['chat'] as Map).forEach((_, v) { if (v is Map) list.add(DynMap.from(v)); });
+      (d['chat'] as Map).forEach((_, v) {
+        if (v is Map) list.add(DynMap.from(v));
+      });
       list.sort((a, b) => (a['ts'] ?? 0).compareTo(b['ts'] ?? 0));
     }
     setState(() {
@@ -115,188 +138,404 @@ class _StreamXSideHubOverlayState extends State<StreamXSideHubOverlay> with Widg
     final r = _roomCtrl.text.trim(), t = _chatCtrl.text.trim();
     if (r.isEmpty || t.isEmpty) return;
     _chatCtrl.clear();
-    final who = StreamXFirebaseService.instance.isAdmin ? 'Tariq (Admin)' : '${StreamXFirebaseService.instance.currentUserData['name'] ?? 'Friend'}';
+    final who = StreamXFirebaseService.instance.isAdmin
+        ? 'Tariq (Admin)'
+        : '${StreamXFirebaseService.instance.currentUserData['name'] ?? 'Friend'}';
     await StreamXFirebaseService.instance.postWatchPartyMessage(r, who, t);
     await _syncParty();
   }
 
+  void _refreshHomeForFamilyMode() {
+    setState(() {});
+    try {
+      ref.invalidate(homeDataProvider);
+    } catch (_) {}
+  }
+
   @override
   Widget build(BuildContext context) {
-    final list = _channels.where((c) => (_cat == 'All' || c['cat'] == _cat) && (_q.isEmpty || c['name']!.toLowerCase().contains(_q.toLowerCase()))).toList();
+    final fb = StreamXFirebaseService.instance;
+    final list = _channels
+        .where((c) => (_cat == 'All' || c['cat'] == _cat) && (_q.isEmpty || c['name']!.toLowerCase().contains(_q.toLowerCase())))
+        .toList();
+
     return Directionality(
       textDirection: TextDirection.ltr,
-      child: Stack(children: [
-        widget.child,
-        if (!_open)
-          Positioned(
-            right: 0,
-            top: MediaQuery.of(context).size.height * 0.40,
-            child: GestureDetector(
-              onTap: () => setState(() => _open = true),
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 14),
-                decoration: BoxDecoration(
-                  color: const Color(0xEE0E1A3A),
-                  borderRadius: const BorderRadius.horizontal(left: Radius.circular(18)),
-                  border: Border.all(color: const Color(0xFF00E5FF), width: 1.5),
+      child: Stack(
+        children: [
+          widget.child,
+          // Compact, sleek side handle so it never covers Home Screen content
+          if (!_open)
+            Positioned(
+              right: 0,
+              top: MediaQuery.of(context).size.height * 0.44,
+              child: GestureDetector(
+                onTap: () => setState(() => _open = true),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: const Color(0xE60B0F19),
+                    borderRadius: const BorderRadius.horizontal(left: Radius.circular(12)),
+                    border: Border.all(color: const Color(0xFF00E5FF), width: 1.2),
+                  ),
+                  child: const Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(Icons.live_tv_rounded, color: Color(0xFFFFFC00), size: 15),
+                      SizedBox(height: 2),
+                      Icon(Icons.shield_rounded, color: Color(0xFF00E5FF), size: 12),
+                    ],
+                  ),
                 ),
-                child: const Column(mainAxisSize: MainAxisSize.min, children: [
-                  Icon(Icons.chevron_left, color: Color(0xFF00E5FF), size: 22),
-                  Icon(Icons.live_tv_rounded, color: Color(0xFFFFC400), size: 18),
-                ]),
               ),
             ),
-          ),
-        if (_open)
-          Positioned.fill(
-            child: Material(
-              color: const Color(0xFF090D1A),
-              child: SafeArea(
-                child: Column(children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
-                    color: const Color(0xFF121D3D),
-                    child: Row(children: [
-                      const Icon(Icons.live_tv_rounded, color: Color(0xFFFFC400)),
-                      const SizedBox(width: 8),
-                      const Expanded(child: Text('StreamX Prime Hub', style: TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.bold))),
-                      IconButton(onPressed: () { if (_full) _toggleFull(); setState(() => _open = false); }, icon: const Icon(Icons.close, color: Colors.white)),
-                    ]),
+          if (_open)
+            Positioned.fill(
+              child: Material(
+                color: const Color(0xFF080B14),
+                child: SafeArea(
+                  child: Column(
+                    children: [
+                      // Header
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                        color: const Color(0xFF111827),
+                        child: Row(
+                          children: [
+                            const Icon(Icons.live_tv_rounded, color: Color(0xFFFFFC00), size: 22),
+                            const SizedBox(width: 8),
+                            const Expanded(
+                              child: Text(
+                                'StreamX Prime • Live TV & Family Mode',
+                                style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
+                              ),
+                            ),
+                            IconButton(
+                              onPressed: () {
+                                if (_full) _toggleFull();
+                                setState(() => _open = false);
+                              },
+                              icon: const Icon(Icons.close, color: Colors.white),
+                            ),
+                          ],
+                        ),
+                      ),
+                      // In-App Live TV Video Player (No Chrome redirection!)
+                      if (_vlc != null && _active != null)
+                        Container(
+                          height: _full ? MediaQuery.of(context).size.height * 0.72 : 205,
+                          color: Colors.black,
+                          child: Stack(
+                            children: [
+                              Center(child: VlcPlayer(controller: _vlc!)),
+                              Positioned(
+                                left: 10,
+                                top: 8,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                                  decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(6)),
+                                  child: Text(
+                                    'LIVE IN-APP: ${_active!['name']}',
+                                    style: const TextStyle(color: Color(0xFF00E5FF), fontWeight: FontWeight.bold, fontSize: 12),
+                                  ),
+                                ),
+                              ),
+                              Positioned(
+                                right: 6,
+                                bottom: 6,
+                                child: Row(
+                                  children: [
+                                    IconButton(
+                                      onPressed: _toggleFull,
+                                      icon: Icon(_full ? Icons.fullscreen_exit : Icons.fullscreen, color: Colors.white),
+                                    ),
+                                    IconButton(
+                                      onPressed: () {
+                                        _vlc?.dispose();
+                                        setState(() {
+                                          _vlc = null;
+                                          _active = null;
+                                        });
+                                      },
+                                      icon: const Icon(Icons.stop_circle, color: Colors.redAccent),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      // Family Mode Control Card (Right below Live TV header)
+                      Container(
+                        margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFF131B2E),
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(
+                            color: fb.familyModeOn ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+                            width: 1.2,
+                          ),
+                        ),
+                        child: Column(
+                          children: [
+                            Row(
+                              children: [
+                                Icon(
+                                  fb.familyModeOn ? Icons.family_restroom_rounded : Icons.lock_open_rounded,
+                                  color: fb.familyModeOn ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+                                  size: 22,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        fb.familyModeOn ? 'Family Mode: ON (Safe Mode)' : 'Family Mode: OFF',
+                                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                                      ),
+                                      Text(
+                                        fb.familyModeOn
+                                            ? '18+ plugins are hidden from Home Screen'
+                                            : '18+ Adult section unlocked below',
+                                        style: const TextStyle(color: Colors.white60, fontSize: 11),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                Switch(
+                                  value: fb.familyModeOn,
+                                  activeColor: const Color(0xFF10B981),
+                                  onChanged: (v) {
+                                    fb.setFamilyMode(v);
+                                    _refreshHomeForFamilyMode();
+                                  },
+                                ),
+                              ],
+                            ),
+                            // Appears ONLY when Family Mode is turned OFF
+                            if (!fb.familyModeOn) ...[
+                              const Divider(color: Colors.white12, height: 10),
+                              Row(
+                                children: [
+                                  const Icon(Icons.eighteen_up_rating_rounded, color: Colors.redAccent, size: 22),
+                                  const SizedBox(width: 8),
+                                  const Expanded(
+                                    child: Text(
+                                      '18+ Adult VIP Section',
+                                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                                    ),
+                                  ),
+                                  ElevatedButton(
+                                    style: ElevatedButton.styleFrom(
+                                      backgroundColor: fb.show18PlusOnHome ? Colors.greenAccent : Colors.redAccent,
+                                      foregroundColor: Colors.black,
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                                    ),
+                                    onPressed: () {
+                                      if (!fb.canAccess18Plus) {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          const SnackBar(content: Text('18+ VIP disabled by Admin for this account')),
+                                        );
+                                        return;
+                                      }
+                                      fb.unlock18PlusOnHome(!fb.show18PlusOnHome);
+                                      _refreshHomeForFamilyMode();
+                                      if (fb.show18PlusOnHome) {
+                                        setState(() => _open = false);
+                                      }
+                                    },
+                                    child: Text(
+                                      fb.show18PlusOnHome ? 'Active on Home ✓' : 'Open 18+ on Home',
+                                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                      // Navigation Chips
+                      SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                        child: Row(
+                          children: [
+                            _chip(0, 'All-Country Live TV'),
+                            _chip(1, 'Screen-Off Music'),
+                            _chip(2, 'Watch Party'),
+                            _chip(3, 'Prime AI Tools'),
+                          ],
+                        ),
+                      ),
+                      Expanded(child: _body(list)),
+                    ],
                   ),
-                  if (_vlc != null && _active != null)
-                    Container(
-                      height: _full ? MediaQuery.of(context).size.height * 0.72 : 200,
-                      color: Colors.black,
-                      child: Stack(children: [
-                        Center(child: VlcPlayer(controller: _vlc!)),
-                        Positioned(left: 10, top: 8, child: Text('LIVE: ${_active!['name']}', style: const TextStyle(color: Color(0xFF00E5FF), fontWeight: FontWeight.bold))),
-                        Positioned(right: 6, bottom: 6, child: Row(children: [
-                          IconButton(onPressed: _toggleFull, icon: Icon(_full ? Icons.fullscreen_exit : Icons.fullscreen, color: Colors.white)),
-                          IconButton(onPressed: () { _vlc?.dispose(); setState(() { _vlc = null; _active = null; }); }, icon: const Icon(Icons.stop_circle, color: Colors.redAccent)),
-                        ])),
-                      ]),
-                    ),
-                  SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.all(8),
-                    child: Row(children: [
-                      _chip(0, 'All-Country TV'),
-                      _chip(1, 'Screen-Off Music'),
-                      _chip(2, 'Watch Party'),
-                      _chip(3, 'Prime AI Tools'),
-                      _chip(4, '18+ VIP'),
-                    ]),
-                  ),
-                  Expanded(child: _body(list)),
-                ]),
+                ),
               ),
             ),
-          ),
-      ]),
+        ],
+      ),
     );
   }
 
   Widget _chip(int i, String t) => Padding(
-    padding: const EdgeInsets.only(right: 8),
-    child: ChoiceChip(
-      selected: _tab == i,
-      onSelected: (_) => setState(() => _tab = i),
-      selectedColor: const Color(0xFF00E5FF),
-      backgroundColor: Colors.white10,
-      label: Text(t, style: TextStyle(color: _tab == i ? Colors.black : Colors.white, fontWeight: FontWeight.bold)),
-    ),
-  );
+        padding: const EdgeInsets.only(right: 8),
+        child: ChoiceChip(
+          selected: _tab == i,
+          onSelected: (_) => setState(() => _tab = i),
+          selectedColor: const Color(0xFF00E5FF),
+          backgroundColor: Colors.white10,
+          label: Text(
+            t,
+            style: TextStyle(color: _tab == i ? Colors.black : Colors.white, fontWeight: FontWeight.bold, fontSize: 12),
+          ),
+        ),
+      );
 
   Widget _body(List<StrMap> list) {
     if (_tab == 0) {
-      return Column(children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          child: TextField(
-            style: const TextStyle(color: Colors.white),
-            onChanged: (v) => setState(() => _q = v),
-            decoration: const InputDecoration(hintText: 'Search Channel...', hintStyle: TextStyle(color: Colors.white54), prefixIcon: Icon(Icons.search, color: Color(0xFF00E5FF))),
-          ),
-        ),
-        SizedBox(
-          height: 44,
-          child: ListView(
-            scrollDirection: Axis.horizontal,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
-            children: ['All', 'Pakistan', 'India', 'Sports', 'Kids', 'Music', 'World'].map((c) => Padding(
-              padding: const EdgeInsets.only(right: 6),
-              child: FilterChip(selected: _cat == c, label: Text(c), selectedColor: const Color(0xFFFFC400), onSelected: (_) => setState(() => _cat = c)),
-            )).toList(),
-          ),
-        ),
-        Expanded(
-          child: ListView.builder(
-            itemCount: list.length,
-            itemBuilder: (_, i) => ListTile(
-              leading: const Icon(Icons.play_circle_fill, color: Color(0xFF00E5FF)),
-              title: Text(list[i]['name']!, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-              subtitle: Text(list[i]['cat']!, style: const TextStyle(color: Color(0xFFFFC400), fontSize: 12)),
-              onTap: () => _play(list[i]),
+      return Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+            child: TextField(
+              style: const TextStyle(color: Colors.white),
+              onChanged: (v) => setState(() => _q = v),
+              decoration: const InputDecoration(
+                isDense: true,
+                hintText: 'Search Pakistan, India, Sports, World TV...',
+                hintStyle: TextStyle(color: Colors.white54),
+                prefixIcon: Icon(Icons.search, color: Color(0xFF00E5FF)),
+              ),
             ),
           ),
-        ),
-      ]);
+          SizedBox(
+            height: 40,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              children: ['All', 'Pakistan', 'India', 'Sports', 'Kids', 'Music', 'World']
+                  .map((c) => Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: FilterChip(
+                          selected: _cat == c,
+                          label: Text(c, style: const TextStyle(fontSize: 12)),
+                          selectedColor: const Color(0xFFFFFC00),
+                          onSelected: (_) => setState(() => _cat = c),
+                        ),
+                      ))
+                  .toList(),
+            ),
+          ),
+          Expanded(
+            child: ListView.builder(
+              itemCount: list.length,
+              itemBuilder: (_, i) => ListTile(
+                dense: true,
+                leading: const Icon(Icons.play_circle_fill, color: Color(0xFF00E5FF)),
+                title: Text(list[i]['name']!, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+                subtitle: Text('${list[i]['cat']!} • Plays Inside App', style: const TextStyle(color: Color(0xFFFFFC00), fontSize: 11)),
+                onTap: () => _play(list[i]),
+              ),
+            ),
+          ),
+        ],
+      );
     }
     if (_tab == 1) {
       final mList = _channels.where((c) => c['cat'] == 'Music').toList();
-      return ListView(padding: const EdgeInsets.all(12), children: [
-        SwitchListTile(
-          title: const Text('Screen-Off Background Music', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-          value: _bgMusic,
-          onChanged: (v) => setState(() => _bgMusic = v),
-        ),
-        ...mList.map((m) => ListTile(
-          leading: const Icon(Icons.headphones, color: Color(0xFFFFC400)),
-          title: Text(m['name']!, style: const TextStyle(color: Colors.white)),
-          onTap: () => _play(m),
-        )),
-      ]);
+      return ListView(
+        padding: const EdgeInsets.all(12),
+        children: [
+          SwitchListTile(
+            title: const Text('Screen-Off Background Music', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
+            value: _bgMusic,
+            onChanged: (v) => setState(() => _bgMusic = v),
+          ),
+          ...mList.map((m) => ListTile(
+                leading: const Icon(Icons.headphones, color: Color(0xFFFFFC00)),
+                title: Text(m['name']!, style: const TextStyle(color: Colors.white)),
+                onTap: () => _play(m),
+              )),
+        ],
+      );
     }
     if (_tab == 2) {
       return Padding(
         padding: const EdgeInsets.all(12),
-        child: Column(children: [
-          Row(children: [
-            Expanded(child: TextField(controller: _roomCtrl, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'Room Code'))),
-            ElevatedButton(onPressed: _syncParty, child: const Text('Sync')),
-            IconButton(onPressed: () => Clipboard.setData(ClipboardData(text: _roomCtrl.text)), icon: const Icon(Icons.copy, color: Color(0xFFFFC400))),
-          ]),
-          TextField(controller: _titleCtrl, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(labelText: 'Movie Name')),
-          Expanded(
-            child: ListView(children: _msgs.map((m) => Padding(padding: const EdgeInsets.all(4), child: Text('${m['sender']}: ${m['text']}', style: const TextStyle(color: Colors.white)))).toList()),
-          ),
-          Row(children: [
-            Expanded(child: TextField(controller: _chatCtrl, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(hintText: 'Live chat...'))),
-            IconButton(onPressed: _sendMsg, icon: const Icon(Icons.send, color: Color(0xFF00E5FF))),
-          ]),
-        ]),
+        child: Column(
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _roomCtrl,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: const InputDecoration(labelText: 'Room Code'),
+                  ),
+                ),
+                ElevatedButton(onPressed: _syncParty, child: const Text('Sync')),
+                IconButton(
+                  onPressed: () => Clipboard.setData(ClipboardData(text: _roomCtrl.text)),
+                  icon: const Icon(Icons.copy, color: Color(0xFFFFFC00)),
+                ),
+              ],
+            ),
+            TextField(
+              controller: _titleCtrl,
+              style: const TextStyle(color: Colors.white),
+              decoration: const InputDecoration(labelText: 'Movie Name'),
+            ),
+            Expanded(
+              child: ListView(
+                children: _msgs
+                    .map((m) => Padding(
+                          padding: const EdgeInsets.all(4),
+                          child: Text('${m['sender']}: ${m['text']}', style: const TextStyle(color: Colors.white)),
+                        ))
+                    .toList(),
+              ),
+            ),
+            Row(
+              children: [
+                Expanded(
+                  child: TextField(
+                    controller: _chatCtrl,
+                    style: const TextStyle(color: Colors.white),
+                    decoration: const InputDecoration(hintText: 'Live chat...'),
+                  ),
+                ),
+                IconButton(
+                  onPressed: _sendMsg,
+                  icon: const Icon(Icons.send, color: Color(0xFF00E5FF)),
+                ),
+              ],
+            ),
+          ],
+        ),
       );
     }
-    if (_tab == 3) {
-      return ListView(padding: const EdgeInsets.all(12), children: [
-        SwitchListTile(title: const Text('AI Urdu / Hindi Subtitles', style: TextStyle(color: Colors.white)), value: _aiSub, onChanged: (v) => setState(() => _aiSub = v)),
-        SwitchListTile(title: const Text('Night Dialogue Voice Boost', style: TextStyle(color: Colors.white)), value: _voiceBoost, onChanged: (v) => setState(() => _voiceBoost = v)),
-        const ListTile(leading: Icon(Icons.security, color: Colors.greenAccent), title: Text('Encrypted Offline Vault Active', style: TextStyle(color: Colors.white))),
-      ]);
-    }
-    if (!StreamXFirebaseService.instance.canAccess18Plus) {
-      return const Center(child: Text('18+ VIP disabled by Admin', style: TextStyle(color: Colors.white70)));
-    }
-    if (!_adultUnlocked) {
-      return Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-          TextField(controller: _pinCtrl, obscureText: true, keyboardType: TextInputType.number, style: const TextStyle(color: Colors.white), decoration: const InputDecoration(hintText: 'Enter VIP PIN')),
-          const SizedBox(height: 12),
-          ElevatedButton(onPressed: () { if (_pinCtrl.text.trim() == StreamXFirebaseService.instance.adminPin) setState(() => _adultUnlocked = true); }, child: const Text('Unlock VIP')),
-        ]),
-      );
-    }
-    return const Center(child: Text('18+ VIP Hub Unlocked', style: TextStyle(color: Colors.greenAccent, fontSize: 16)));
+    return ListView(
+      padding: const EdgeInsets.all(12),
+      children: [
+        SwitchListTile(
+          title: const Text('AI Urdu / Hindi Subtitles', style: TextStyle(color: Colors.white)),
+          value: _aiSub,
+          onChanged: (v) => setState(() => _aiSub = v),
+        ),
+        SwitchListTile(
+          title: const Text('Night Dialogue Voice Boost', style: TextStyle(color: Colors.white)),
+          value: _voiceBoost,
+          onChanged: (v) => setState(() => _voiceBoost = v),
+        ),
+        const ListTile(
+          leading: Icon(Icons.security, color: Colors.greenAccent),
+          title: Text('Zero-Reset Persistent Vault Active', style: TextStyle(color: Colors.white)),
+        ),
+      ],
+    );
   }
 }
