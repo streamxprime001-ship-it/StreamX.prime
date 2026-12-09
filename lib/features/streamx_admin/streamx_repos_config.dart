@@ -2,10 +2,9 @@
 import 'package:dio/dio.dart';
 
 class StreamXAtoZRepos {
-  static const String firebaseUrl = 'https://streamx-prime-default-rtdb.firebaseio.com';
+  static const firebaseUrl = 'https://streamx-prime-default-rtdb.firebaseio.com';
 
-  // 1. SkyStream A-to-Z Repositories
-  static const List<String> defaultSkyStreamRepos = [
+  static const defaultSkyStreamRepos = [
     'https://raw.githubusercontent.com/recloudstream/cs-repos/master/repos.json',
     'https://raw.githubusercontent.com/SaurabhKaperwan/CSX/builds/repo.json',
     'https://raw.githubusercontent.com/phisher98/cloudstream-extensions-phisher/builds/repo.json',
@@ -14,8 +13,7 @@ class StreamXAtoZRepos {
     'https://raw.githubusercontent.com/Rowdy-Avocado/Rowdycado-Extensions/builds/repo.json',
   ];
 
-  // 2. CloudStream A-to-Z Repositories (Movies, Hindi/Urdu, Dramas, Sports, Anime + 18+)
-  static const List> defaultCloudStreamRepos = [
+  static const defaultCloudStreamRepos = [
     {
       'name': 'CSX Mega Repo (Hindi & Global)',
       'url': 'https://raw.githubusercontent.com/SaurabhKaperwan/CSX/builds/repo.json',
@@ -48,8 +46,7 @@ class StreamXAtoZRepos {
     },
   ];
 
-  // 3. Stremio A-to-Z Add-ons (Catalogs, Direct HTTP Streams, Subtitles)
-  static const List<String> defaultStremioAddons = [
+  static const defaultStremioAddons = [
     'https://v3-cinemeta.strem.io/manifest.json',
     'https://opensubtitles-v3.strem.io/manifest.json',
     'https://mediafusion.elfhosted.com/manifest.json',
@@ -57,12 +54,11 @@ class StreamXAtoZRepos {
     'https://torrentio.strem.fun/manifest.json',
   ];
 
-  static const List<String> adultStremioAddons = [
+  static const adultStremioAddons = [
     'https://dirty-pink.ers.pw/manifest.json',
   ];
 
-  // 4. Nuvio A-to-Z Scraper Repositories
-  static const List<String> defaultNuvioRepos = [
+  static const defaultNuvioRepos = [
     'https://raw.githubusercontent.com/tapframe/nuvio-providers/main/manifest.json',
   ];
 
@@ -70,7 +66,7 @@ class StreamXAtoZRepos {
     final list = >[];
     for (final repo in defaultCloudStreamRepos) {
       if (repo['is18Plus'] == 'true' && !include18) continue;
-      list.add(repo);
+      list.add(Map<String, String>.from(repo));
     }
     try {
       final res = await Dio().get('$firebaseUrl/repos.json');
