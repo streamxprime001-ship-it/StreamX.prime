@@ -15,7 +15,7 @@ class StreamXAtoZRepos {
     'https://raw.githubusercontent.com/Rowdy-Avocado/Rowdycado-Extensions/builds/repo.json',
   ];
 
-  static const List> defaultCloudStreamRepos = [
+  static const defaultCloudStreamRepos = [
     {
       'name': 'CSX Mega Repo (Hindi & Global)',
       'url': 'https://raw.githubusercontent.com/SaurabhKaperwan/CSX/builds/repo.json',
