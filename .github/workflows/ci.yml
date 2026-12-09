@@ -382,10 +382,10 @@ jobs:
           if [ "$EVENT_NAME" != 'pull_request' ]; then
             echo "Event is $EVENT_NAME: building every shipping platform and arch."
             echo "matrix=$SHIPPED" >> "$GITHUB_OUTPUT"
-            echo "linux=[]" >> "$GITHUB_OUTPUT"
+            echo "linux=[$LINUX]" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          echo "linux=[]" >> "$GITHUB_OUTPUT"
+          echo "linux=[$LINUX]" >> "$GITHUB_OUTPUT"
 
           # Anything that can change what a native toolchain compiles or links.
           NATIVE='^(packages/|android/|ios/|macos/|windows/|linux/|pubspec\.(yaml|lock)$|\.github/workflows/ci\.yml$)'
