@@ -1,10 +1,10 @@
+// ignore_for_file: deprecated_member_use, use_build_context_synchronously, unused_import
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:vlc_player/vlc_player.dart';
 import '../home/presentation/home_provider.dart';
-import 'streamx_firebase_service.dart';
 
 typedef StrMap = Map<String, String>;
 typedef DynMap = Map<String, dynamic>;

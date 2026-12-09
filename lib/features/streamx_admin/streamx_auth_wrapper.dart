@@ -1,4 +1,4 @@
-import 'dart:io';
+// ignore_for_file: deprecated_member_use, use_build_context_synchronously, unused_import
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -149,7 +149,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       final st = ref.read(extensionsControllerProvider);
       final skyPlugins = st.availablePlugins.values.expand((e) => e).toList();
       if (skyPlugins.isNotEmpty) {
-        await skyCtrl.installPlugins(skyPlugins, quiet: true).timeout(const Duration(seconds: 18));
+        await skyCtrl.installPlugins(skyPlugins).timeout(const Duration(seconds: 18));
       }
     } catch (_) {}
 
@@ -189,7 +189,8 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       final nuvioCtrl = ref.read(nuvioRepositoryProvider.notifier);
       for (final nUrl in StreamXAtoZRepos.defaultNuvioRepos) {
         try {
-          await nuvioCtrl.addRepository(nUrl).timeout(const Duration(seconds: 8));
+          final nRepo = await nuvioCtrl.addRepository(nUrl).timeout(const Duration(seconds: 8));
+          await nuvioCtrl.prefetchCode(nRepo).timeout(const Duration(seconds: 8));
         } catch (_) {}
       }
     } catch (_) {}

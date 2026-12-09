@@ -1,5 +1,5 @@
+// ignore_for_file: deprecated_member_use, use_build_context_synchronously, unused_import
 import 'package:dio/dio.dart';
-import 'streamx_firebase_service.dart';
 
 class StreamXAtoZRepos {
   static const String firebaseUrl = 'https://streamx-prime-default-rtdb.firebaseio.com';
