@@ -15,7 +15,7 @@ class StreamXAtoZRepos {
     'https://raw.githubusercontent.com/Rowdy-Avocado/Rowdycado-Extensions/builds/repo.json',
   ];
 
-  static const defaultCloudStreamRepos = [
+  static const List<Map<String, String>> defaultCloudStreamRepos = [
     {
       'name': 'CSX Mega Repo (Hindi & Global)',
       'url': 'https://raw.githubusercontent.com/SaurabhKaperwan/CSX/builds/repo.json',
@@ -64,8 +64,8 @@ class StreamXAtoZRepos {
     'https://raw.githubusercontent.com/tapframe/nuvio-providers/main/manifest.json',
   ];
 
-  static Future<List>> getAllCloudStreamRepos({bool include18 = true}) async {
-    final List> result = [];
+  static Future<List<Map<String, String>>> getAllCloudStreamRepos({bool include18 = true}) async {
+    final List<Map<String, String>> result = [];
     for (final repo in defaultCloudStreamRepos) {
       if (repo['is18Plus'] == 'true' && !include18) {
         continue;
