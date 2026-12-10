@@ -75,7 +75,7 @@ class StreamXFirebaseService {
     if (unlocked) {
       familyModeOn = false;
       global18PlusEnabled = true;
-      user18Enabled = true;
+      user18PlusEnabled = true;
       user18UnlockedOnHome = true;
     } else {
       user18UnlockedOnHome = false;

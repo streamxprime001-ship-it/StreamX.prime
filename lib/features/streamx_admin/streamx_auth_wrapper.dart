@@ -830,19 +830,7 @@ class _StreamXAdminDashboardScreenState extends State<StreamXAdminDashboardScree
         backgroundColor: const Color(0xFF111111),
         title: const Text('Tariq Admin Panel', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
         actions: [
-          TextButton.icon(
-                      onPressed: () async {
-                        await ref.read(streamxFirebaseProvider).resetUserDevice(uid);
-                        if (mounted) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(content: Text('Device ID Reset! User can now login on new phone.')),
-                          );
-                        }
-                      },
-                      icon: const Icon(Icons.phonelink_erase, size: 16, color: Color(0xFF00E5FF)),
-                      label: const Text('Reset Device', style: TextStyle(color: Color(0xFF00E5FF), fontSize: 12)),
-                    ),
-                    IconButton(
+          IconButton(
             tooltip: 'Push App Update',
             onPressed: () => setState(() {
               _showUpdatePush = true;
