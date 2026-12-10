@@ -19,6 +19,8 @@ class StreamXSideHubOverlay extends ConsumerStatefulWidget {
 
 class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> with WidgetsBindingObserver {
   bool _menuOpen = false;
+  bool _showInlinePin = false;
+  final TextEditingController _inlinePinCtrl = TextEditingController();
   bool _panelOpen = false;
   bool _bgMusic = true;
   bool _aiSub = true;

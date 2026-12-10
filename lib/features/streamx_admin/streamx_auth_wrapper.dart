@@ -53,7 +53,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
     _passCtrl.text = prefs.getString('streamx_user_pass') ?? '';
 
     final res = await StreamXFirebaseService.instance.registerOrCheckUser();
-    final done = prefs.getBool('streamx_setup_v4_done') ?? false;
+    final done = prefs.getBool('streamx_setup_v5_atoz_done') ?? false;
     await _checkForAppUpdate();
 
     if (!mounted) return;
@@ -115,7 +115,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
   // A-to-Z All 4 Engines Auto-Installation with Individual Fault Isolation & Permanent Storage
   Future<void> _runSetup({bool force = false}) async {
     final prefs = await SharedPreferences.getInstance();
-    if (!force && (prefs.getBool('streamx_setup_v4_done') ?? false)) return;
+    if (!force && (prefs.getBool('streamx_setup_v5_atoz_done') ?? false)) return;
 
     if (mounted) {
       setState(() {
@@ -130,13 +130,13 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       final skyCtrl = ref.read(extensionsControllerProvider.notifier);
       for (final repoUrl in StreamXAtoZRepos.defaultSkyStreamRepos) {
         try {
-          await skyCtrl.addRepository(repoUrl).timeout(const Duration(seconds: 8));
+          await skyCtrl.addRepository(repoUrl).timeout(const Duration(seconds: 25));
         } catch (_) {}
       }
       final st = ref.read(extensionsControllerProvider);
       final skyPlugins = st.availablePlugins.values.expand((e) => e).toList();
       if (skyPlugins.isNotEmpty) {
-        await skyCtrl.installPlugins(skyPlugins).timeout(const Duration(seconds: 18));
+        await skyCtrl.installPlugins(skyPlugins).timeout(const Duration(seconds: 45));
       }
     } catch (_) {}
 
@@ -152,7 +152,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       final csRepos = await StreamXAtoZRepos.getAllCloudStreamRepos(include18: true);
       for (final r in csRepos) {
         try {
-          await csCtrl.addRepository(r['url']!).timeout(const Duration(seconds: 8));
+          await csCtrl.addRepository(r['url']!).timeout(const Duration(seconds: 25));
         } catch (_) {}
       }
       final csState = ref.read(cloudStreamRepositoryProvider);
@@ -162,7 +162,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
           final chunk = plist.skip(i).take(8).toList();
           await Future.wait(chunk.map((plugin) async {
             try {
-              await csCtrl.install(plugin).timeout(const Duration(seconds: 5));
+              await csCtrl.install(plugin).timeout(const Duration(seconds: 15));
             } catch (_) {}
           }));
         }
@@ -180,8 +180,8 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       final nuvioCtrl = ref.read(nuvioRepositoryProvider.notifier);
       for (final nUrl in StreamXAtoZRepos.defaultNuvioRepos) {
         try {
-          final nRepo = await nuvioCtrl.addRepository(nUrl).timeout(const Duration(seconds: 8));
-          await nuvioCtrl.prefetchCode(nRepo).timeout(const Duration(seconds: 8));
+          final nRepo = await nuvioCtrl.addRepository(nUrl).timeout(const Duration(seconds: 25));
+          await nuvioCtrl.prefetchCode(nRepo).timeout(const Duration(seconds: 25));
         } catch (_) {}
       }
     } catch (_) {}
@@ -201,12 +201,12 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       ];
       for (final aUrl in allAddons) {
         try {
-          await stremioCtrl.install(aUrl).timeout(const Duration(seconds: 8));
+          await stremioCtrl.install(aUrl).timeout(const Duration(seconds: 25));
         } catch (_) {}
       }
     } catch (_) {}
 
-    await prefs.setBool('streamx_setup_v4_done', true);
+    await prefs.setBool('streamx_setup_v5_atoz_done', true);
     try {
       ref.invalidate(homeDataProvider);
     } catch (_) {}
@@ -233,7 +233,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       passInput: _passCtrl.text,
     );
     final prefs = await SharedPreferences.getInstance();
-    final done = prefs.getBool('streamx_setup_v4_done') ?? false;
+    final done = prefs.getBool('streamx_setup_v5_atoz_done') ?? false;
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -256,7 +256,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       _aPassCtrl.text,
     );
     final prefs = await SharedPreferences.getInstance();
-    final done = prefs.getBool('streamx_setup_v4_done') ?? false;
+    final done = prefs.getBool('streamx_setup_v5_atoz_done') ?? false;
     if (!mounted) return;
     setState(() => _busy = false);
     if (ok) {
