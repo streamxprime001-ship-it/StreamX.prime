@@ -465,13 +465,10 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
                               SizedBox.expand(
                       child: VlcPlayer(
                         controller: _vlc!,
-                        aspectRatio: 16 / 9,
-                        placeholder: const Center(
-                          child: CircularProgressIndicator(color: Color(0xFF00E5FF)),
-                        ),
+                        fit: BoxFit.contain,
                       ),
                     ),
-                              Positioned(
+                    Positioned(
                                 left: 10,
                                 top: 8,
                                 child: Container(
