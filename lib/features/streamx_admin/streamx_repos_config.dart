@@ -7,93 +7,99 @@ class StreamXAtoZRepos {
   StreamXAtoZRepos._();
 
   static const String firebaseUrl = 'https://streamx-prime-default-rtdb.firebaseio.com';
+  static const String cloudStreamMasterIndex =
+      'https://raw.githubusercontent.com/recloudstream/cs-repos/master/repos-db.json';
 
   static const List<String> defaultSkyStreamRepos = [
     'https://cutt.ly/sky-universe',
     'https://cutt.ly/Universe',
     'https://raw.githubusercontent.com/recloudstream/cs-repos/master/repos-db.json',
-    'https://raw.githubusercontent.com/bnyro/cloudstream-extensions/builds/repo.json',
   ];
 
   static const RepoList defaultCloudStreamRepos = [
     {
-      'name': 'CSX Mega Repo (Hindi, Bollywood & Global)',
-      'url': 'https://raw.githubusercontent.com/SaurabhKaperwan/CSX/builds/repo.json',
+      'name': 'Phisher All-in-One Hindi & Global Repo',
+      'url': 'https://raw.githubusercontent.com/phisher98/cloudstream-extensions-phisher/refs/heads/builds/repo.json',
       'is18Plus': 'false',
     },
     {
-      'name': 'Phisher All-in-One Hindi & Global Repo',
-      'url': 'https://raw.githubusercontent.com/phisher98/cloudstream-extensions-phisher/builds/repo.json',
+      'name': 'CSX Mega Repo (Hindi & Global)',
+      'url': 'https://raw.githubusercontent.com/SaurabhKaperwan/CSX/builds/CS.json',
       'is18Plus': 'false',
     },
     {
       'name': 'CNC Verse Indian & Hindi Dramas',
-      'url': 'https://raw.githubusercontent.com/codeiva4u/Utils-repo/builds/repo.json',
+      'url': 'https://raw.githubusercontent.com/NivinCNC/CNCVerse-Cloud-Stream-Extension/refs/heads/builds/CNC.json',
       'is18Plus': 'false',
     },
     {
-      'name': 'LikDev Indian & Hindi Dubbed Repo',
-      'url': 'https://raw.githubusercontent.com/LikDev-256/likdev256-tamil-providers/master/repo.json',
+      'name': 'MegaRepo Global Collection',
+      'url': 'https://raw.githubusercontent.com/self-similarity/MegaRepo/builds/repo.json',
       'is18Plus': 'false',
     },
     {
-      'name': 'Hexated Global & Asian Repo',
-      'url': 'https://raw.githubusercontent.com/hexated/cloudstream-extensions-hexated/builds/repo.json',
+      'name': 'CartoonyRepo Kids & Cartoons',
+      'url': 'https://raw.githubusercontent.com/med1245/cartoonyrepo/builds/repo.json',
       'is18Plus': 'false',
     },
     {
-      'name': 'Rowdycado Movies & Series Repo',
-      'url': 'https://raw.githubusercontent.com/Rowdy-Avocado/Rowdycado-Extensions/builds/repo.json',
+      'name': 'AniyomiCompat Anime & Cartoons',
+      'url': 'https://raw.githubusercontent.com/CranberrySoup/AniyomiCompatExtension/master/repo.json',
+      'is18Plus': 'false',
+    },
+    {
+      'name': 'Cinephile Movies & Series',
+      'url': 'https://raw.githubusercontent.com/rockhero1234/cinephile/refs/heads/builds/repo.json',
+      'is18Plus': 'false',
+    },
+    {
+      'name': 'Raghav Hindi & Global Repo',
+      'url': 'https://raw.githubusercontent.com/KSHITIJ8473/raghav/builds/repo.json',
+      'is18Plus': 'false',
+    },
+    {
+      'name': 'IndoStream Asian & Global',
+      'url': 'https://raw.githubusercontent.com/TeKuma25/IndoStream/builds/repo.json',
+      'is18Plus': 'false',
+    },
+    {
+      'name': 'Redowan CloudStream Repo',
+      'url': 'https://raw.githubusercontent.com/redowan99/Redowan-CloudStream/master/repo.json',
       'is18Plus': 'false',
     },
     {
       'name': 'Storm Extensions Repo',
-      'url': 'https://raw.githubusercontent.com/Stormunblessed/storm-extensions/main/repo.json',
+      'url': 'https://raw.githubusercontent.com/redblacker8/storm-ext/refs/heads/builds/repo.json',
       'is18Plus': 'false',
     },
     {
       'name': 'doGior Multi-Language Repo',
-      'url': 'https://raw.githubusercontent.com/doGior/doGiors-extensions/builds/repo.json',
+      'url': 'https://raw.githubusercontent.com/doGior/doGiorsHadEnough/refs/heads/heads/builds/repo.json',
       'is18Plus': 'false',
     },
     {
-      'name': 'Kitsune Anime & Cartoons Repo',
-      'url': 'https://raw.githubusercontent.com/Kitsune1234/Kitsune-extensions/builds/repo.json',
+      'name': 'Cs-Karma Extensions Repo',
+      'url': 'https://raw.githubusercontent.com/Kraptor123/cs-Karma/refs/heads/master/repo.json',
       'is18Plus': 'false',
     },
     {
-      'name': 'DarkDemon Extensions Repo',
-      'url': 'https://raw.githubusercontent.com/DarkDemon01/Dark-Extensions/builds/repo.json',
-      'is18Plus': 'false',
-    },
-    {
-      'name': 'Kraptor Global Repo',
-      'url': 'https://raw.githubusercontent.com/kraptor123/kraptor-extensions/builds/repo.json',
-      'is18Plus': 'false',
-    },
-    {
-      'name': 'Bnyro Clean Extensions Repo',
-      'url': 'https://raw.githubusercontent.com/bnyro/cloudstream-extensions/builds/repo.json',
+      'name': 'ReflexRepo Movies & TV',
+      'url': 'https://raw.githubusercontent.com/Reflex755/ReflexRepo/refs/heads/builds/repo.json',
       'is18Plus': 'false',
     },
     {
       'name': 'Cs-GizliKeyif 18+ VIP',
-      'url': 'https://raw.githubusercontent.com/kraptor123/Cs-GizliKeyif/builds/repo.json',
+      'url': 'https://raw.githubusercontent.com/Kraptor123/Cs-GizliKeyif/refs/heads/master/repo.json',
+      'is18Plus': 'true',
+    },
+    {
+      'name': 'Phisher NSFW 18+ VIP',
+      'url': 'https://raw.githubusercontent.com/phisher98/cloudstream-extensions-phisher/refs/heads/builds/nsfw.json',
       'is18Plus': 'true',
     },
     {
       'name': 'Rowdycado NSFW 18+ VIP',
       'url': 'https://raw.githubusercontent.com/Rowdy-Avocado/Rowdycado-Extensions/builds/nsfw.json',
-      'is18Plus': 'true',
-    },
-    {
-      'name': 'Phisher NSFW 18+ VIP',
-      'url': 'https://raw.githubusercontent.com/phisher98/cloudstream-extensions-phisher/builds/nsfw.json',
-      'is18Plus': 'true',
-    },
-    {
-      'name': 'Hexated NSFW 18+ VIP',
-      'url': 'https://raw.githubusercontent.com/hexated/cloudstream-extensions-hexated/builds/nsfw.json',
       'is18Plus': 'true',
     },
   ];
@@ -107,6 +113,7 @@ class StreamXAtoZRepos {
     'https://jackettio.elfhosted.com/manifest.json',
     'https://peerflix-addon.onrender.com/manifest.json',
     'https://anime-kitsu.strem.fun/manifest.json',
+    'https://94c8cb9f702d-tmdb-addon.baby-beamup.club/manifest.json',
   ];
 
   static const List<String> adultStremioAddons = [

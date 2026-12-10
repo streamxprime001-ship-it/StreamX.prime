@@ -53,7 +53,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
     _passCtrl.text = prefs.getString('streamx_user_pass') ?? '';
 
     final res = await StreamXFirebaseService.instance.registerOrCheckUser();
-    final done = prefs.getBool('streamx_setup_v9_complete_done') ?? false;
+    final done = prefs.getBool('streamx_setup_v10_atoz_done') ?? false;
     await _checkForAppUpdate();
 
     if (!mounted) return;
@@ -112,10 +112,10 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
     }
   }
 
-      // A-to-Z All 4 Engines Auto-Installation with Debounce Wait & Live Counter
+        // A-to-Z All 4 Engines Auto-Installation (Live Master Index + Kids + 18+ VIP + Nuvio + Stremio)
   Future<void> _runSetup({bool force = false}) async {
     final prefs = await SharedPreferences.getInstance();
-    if (!force && (prefs.getBool('streamx_setup_v9_complete_done') ?? false)) return;
+    if (!force && (prefs.getBool('streamx_setup_v10_atoz_done') ?? false)) return;
 
     if (mounted) {
       setState(() {
@@ -142,38 +142,61 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       }
     } catch (_) {}
 
-    // Engine 2: CloudStream (All 16 Repos: 800+ Normal & 18+ VIP Extensions)
+    // Engine 2: CloudStream (Curated + Live 40-Repo Master Index + Kids + 18+ VIP)
     if (mounted) {
       setState(() {
-        _progress = 0.25;
-        _step = '2/4 Fetching All 16 CloudStream & 18+ Repositories...';
+        _progress = 0.22;
+        _step = '2/4 Fetching All CloudStream, Kids & 18+ Repositories...';
       });
     }
     try {
       final csCtrl = ref.read(cloudStreamRepositoryProvider.notifier);
       final csRepos = await StreamXAtoZRepos.getAllCloudStreamRepos(include18: true);
-      for (final r in csRepos) {
-        try {
-          await csCtrl.addRepository(r['url']!).timeout(const Duration(seconds: 25));
-        } catch (_) {}
+      final Set<String> repoUrls = {
+        for (final r in csRepos) r['url']!,
+      };
+
+      // Also pull live repo URLs from official master repos-db.json
+      try {
+        final res = await Dio()
+            .get<dynamic>(StreamXAtoZRepos.cloudStreamMasterIndex)
+            .timeout(const Duration(seconds: 12));
+        if (res.data is List) {
+          for (final entry in (res.data as List)) {
+            if (entry is Map && entry['url'] is String) {
+              repoUrls.add(entry['url'] as String);
+            }
+          }
+        }
+      } catch (_) {}
+
+      final urlList = repoUrls.toList();
+      for (int i = 0; i < urlList.length; i += 6) {
+        final batch = urlList.skip(i).take(6).toList();
+        await Future.wait(batch.map((u) async {
+          try {
+            await csCtrl.addRepository(u).timeout(const Duration(seconds: 20));
+          } catch (_) {}
+        }));
       }
-      for (int waitSec = 0; waitSec < 28; waitSec++) {
+
+      for (int waitSec = 0; waitSec < 25; waitSec++) {
         await Future.delayed(const Duration(seconds: 1));
         final cur = ref.read(cloudStreamRepositoryProvider).repositories;
         final totalFound = cur.fold<int>(0, (sum, repo) => sum + repo.plugins.length);
         if (mounted) {
           setState(() {
-            _step = '2/4 Loaded ${cur.length}/${csRepos.length} repos ($totalFound plugins)...';
+            _step = '2/4 Loaded ${cur.length} repos ($totalFound plugins & 18+ VIP)...';
           });
         }
-        if (cur.length >= 12 && totalFound >= 450 && waitSec >= 14) break;
+        if (cur.length >= 15 && totalFound >= 450 && waitSec >= 12) break;
       }
 
       final csState = ref.read(cloudStreamRepositoryProvider);
       final allCsPlugins = csState.repositories.expand((repo) => repo.plugins).toList();
       int doneCount = 0;
-      for (int i = 0; i < allCsPlugins.length; i += 12) {
-        final chunk = allCsPlugins.skip(i).take(12).toList();
+      for (int i = 0; i < allCsPlugins.length; i += 14) {
+        final chunk = allCsPlugins.skip(i).take(14).toList();
         await Future.wait(chunk.map((plugin) async {
           try {
             await csCtrl.install(plugin).timeout(const Duration(seconds: 20));
@@ -183,7 +206,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
         if (mounted && allCsPlugins.isNotEmpty) {
           setState(() {
             _progress = 0.25 + (0.45 * (doneCount / allCsPlugins.length));
-            _step = '2/4 Installed $doneCount / ${allCsPlugins.length} CloudStream & 18+ plugins';
+            _step = '2/4 Installed $doneCount / ${allCsPlugins.length} CloudStream, Kids & 18+ plugins';
           });
         }
       }
@@ -193,7 +216,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
     if (mounted) {
       setState(() {
         _progress = 0.75;
-        _step = '3/4 Syncing Nuvio Scrapers...';
+        _step = '3/4 Syncing All Nuvio Scrapers...';
       });
     }
     try {
@@ -207,11 +230,11 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       }
     } catch (_) {}
 
-    // Engine 4: Stremio Add-ons (Normal + 18+)
+    // Engine 4: Stremio Add-ons (Normal + Kids + 18+ VIP)
     if (mounted) {
       setState(() {
         _progress = 0.88;
-        _step = '4/4 Installing Stremio & 18+ Add-ons...';
+        _step = '4/4 Installing Stremio, Kids & 18+ Add-ons...';
       });
     }
     try {
@@ -230,7 +253,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       }
     } catch (_) {}
 
-    await prefs.setBool('streamx_setup_v9_complete_done', true);
+    await prefs.setBool('streamx_setup_v10_atoz_done', true);
     try {
       ref.invalidate(homeDataProvider);
     } catch (_) {}
@@ -238,7 +261,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
     if (!mounted) return;
     setState(() {
       _progress = 1.0;
-      _step = 'All 4 Engines Saved Permanently!';
+      _step = 'All 4 Engines, Kids, 18+ & Live TV Ready!';
       _setup = false;
     });
   }
@@ -257,7 +280,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       passInput: _passCtrl.text,
     );
     final prefs = await SharedPreferences.getInstance();
-    final done = prefs.getBool('streamx_setup_v9_complete_done') ?? false;
+    final done = prefs.getBool('streamx_setup_v10_atoz_done') ?? false;
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -280,7 +303,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       _aPassCtrl.text,
     );
     final prefs = await SharedPreferences.getInstance();
-    final done = prefs.getBool('streamx_setup_v9_complete_done') ?? false;
+    final done = prefs.getBool('streamx_setup_v10_atoz_done') ?? false;
     if (!mounted) return;
     setState(() => _busy = false);
     if (ok) {
@@ -807,7 +830,19 @@ class _StreamXAdminDashboardScreenState extends State<StreamXAdminDashboardScree
         backgroundColor: const Color(0xFF111111),
         title: const Text('Tariq Admin Panel', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
         actions: [
-          IconButton(
+          TextButton.icon(
+                      onPressed: () async {
+                        await ref.read(streamxFirebaseProvider).resetUserDevice(uid);
+                        if (mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(content: Text('Device ID Reset! User can now login on new phone.')),
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.phonelink_erase, size: 16, color: Color(0xFF00E5FF)),
+                      label: const Text('Reset Device', style: TextStyle(color: Color(0xFF00E5FF), fontSize: 12)),
+                    ),
+                    IconButton(
             tooltip: 'Push App Update',
             onPressed: () => setState(() {
               _showUpdatePush = true;

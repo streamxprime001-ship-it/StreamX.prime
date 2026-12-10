@@ -90,16 +90,20 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
     final playlists = <String, String>{
       'Pakistan': 'https://iptv-org.github.io/iptv/countries/pk.m3u',
       'India': 'https://iptv-org.github.io/iptv/countries/in.m3u',
+      'Sports': 'https://iptv-org.github.io/iptv/categories/sports.m3u',
+      'Kids': 'https://iptv-org.github.io/iptv/categories/kids.m3u',
       'Saudi Arabia': 'https://iptv-org.github.io/iptv/countries/sa.m3u',
       'UAE / World': 'https://iptv-org.github.io/iptv/countries/ae.m3u',
       'UK / USA': 'https://iptv-org.github.io/iptv/countries/gb.m3u',
+      'All Countries (7500+)': 'https://iptv-org.github.io/iptv/index.m3u',
     };
     for (final entry in playlists.entries) {
       try {
-        final r = await Dio().get<String>(entry.value).timeout(const Duration(seconds: 7));
+        final r = await Dio().get<String>(entry.value).timeout(const Duration(seconds: 15));
         final lines = (r.data ?? '').split('\n');
         String? curName;
         int added = 0;
+        final int maxPerList = entry.key == 'All Countries (7500+)' ? 8000 : 600;
         for (final raw in lines) {
           final line = raw.trim();
           if (line.startsWith('#EXTINF:')) {
@@ -111,7 +115,7 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
               added++;
             }
             curName = null;
-            if (added >= 25) break;
+            if (added >= maxPerList) break;
           }
         }
       } catch (_) {}

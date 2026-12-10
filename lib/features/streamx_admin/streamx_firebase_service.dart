@@ -33,6 +33,8 @@ class StreamXFirebaseService {
   // Family Mode: ON by default (hides 18+ from Home until user turns Family Mode OFF & unlocks 18+)
   bool familyModeOn = true;
   bool user18UnlockedOnHome = false;
+  String userFamilyPin = '';
+  bool get hasCustomFamilyPin => userFamilyPin.isNotEmpty;
   String selectedHomeCategory = 'All';
   void setHomeCategory(String cat) { selectedHomeCategory = cat; }
 
@@ -53,14 +55,36 @@ class StreamXFirebaseService {
     }
   }
 
+
+  Future<void> setCustomFamilyPin(String pin) async {
+    final clean = pin.trim();
+    if (clean.isEmpty) return;
+    userFamilyPin = clean;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('streamx_user_family_pin', clean);
+  }
+
+  bool verifyFamilyPin(String input) {
+    final clean = input.trim();
+    if (clean.isEmpty) return false;
+    if (clean == adminPin || clean == adminPinDefault) return true;
+    return userFamilyPin.isNotEmpty && clean == userFamilyPin;
+  }
+
   void unlock18PlusOnHome(bool unlocked) {
-    if (!familyModeOn && canAccess18Plus) {
-      user18UnlockedOnHome = unlocked;
+    if (unlocked) {
+      familyModeOn = false;
+      global18PlusEnabled = true;
+      user18Enabled = true;
+      user18UnlockedOnHome = true;
+    } else {
+      user18UnlockedOnHome = false;
     }
   }
 
   Future<String> getOrCreateDeviceId() async {
     final prefs = await SharedPreferences.getInstance();
+      userFamilyPin = prefs.getString('streamx_user_family_pin') ?? '';
     var id = prefs.getString('streamx_device_id');
     if (id == null || id.isEmpty) {
       final rand = Random.secure();
