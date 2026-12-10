@@ -9,18 +9,9 @@ class StreamXAtoZRepos {
   static const String firebaseUrl = 'https://streamx-prime-default-rtdb.firebaseio.com';
 
   static const List<String> defaultSkyStreamRepos = [
+    'https://cutt.ly/sky-universe',
+    'https://cutt.ly/Universe',
     'https://raw.githubusercontent.com/recloudstream/cs-repos/master/repos-db.json',
-    'https://raw.githubusercontent.com/SaurabhKaperwan/CSX/builds/repo.json',
-    'https://raw.githubusercontent.com/phisher98/cloudstream-extensions-phisher/builds/repo.json',
-    'https://raw.githubusercontent.com/hexated/cloudstream-extensions-hexated/builds/repo.json',
-    'https://raw.githubusercontent.com/Rowdy-Avocado/Rowdycado-Extensions/builds/repo.json',
-    'https://raw.githubusercontent.com/codeiva4u/Utils-repo/builds/repo.json',
-    'https://raw.githubusercontent.com/LikDev-256/likdev256-tamil-providers/master/repo.json',
-    'https://raw.githubusercontent.com/Stormunblessed/storm-extensions/main/repo.json',
-    'https://raw.githubusercontent.com/doGior/doGiors-extensions/builds/repo.json',
-    'https://raw.githubusercontent.com/Kitsune1234/Kitsune-extensions/builds/repo.json',
-    'https://raw.githubusercontent.com/DarkDemon01/Dark-Extensions/builds/repo.json',
-    'https://raw.githubusercontent.com/kraptor123/kraptor-extensions/builds/repo.json',
     'https://raw.githubusercontent.com/bnyro/cloudstream-extensions/builds/repo.json',
   ];
 

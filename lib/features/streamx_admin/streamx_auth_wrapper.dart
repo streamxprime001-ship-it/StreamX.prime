@@ -53,7 +53,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
     _passCtrl.text = prefs.getString('streamx_user_pass') ?? '';
 
     final res = await StreamXFirebaseService.instance.registerOrCheckUser();
-    final done = prefs.getBool('streamx_setup_v5_atoz_done') ?? false;
+    final done = prefs.getBool('streamx_setup_v7_complete_done') ?? false;
     await _checkForAppUpdate();
 
     if (!mounted) return;
@@ -112,27 +112,29 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
     }
   }
 
-  // A-to-Z All 4 Engines Auto-Installation with Individual Fault Isolation & Permanent Storage
+    // A-to-Z All 4 Engines Auto-Installation with Debounce Wait & Live Counter
   Future<void> _runSetup({bool force = false}) async {
     final prefs = await SharedPreferences.getInstance();
-    if (!force && (prefs.getBool('streamx_setup_v5_atoz_done') ?? false)) return;
+    if (!force && (prefs.getBool('streamx_setup_v7_complete_done') ?? false)) return;
 
     if (mounted) {
       setState(() {
         _setup = true;
         _progress = 0.05;
-        _step = '1/4 Syncing SkyStream A-to-Z Repositories...';
+        _step = '1/4 Syncing SkyStream Providers...';
       });
     }
 
     // Engine 1: SkyStream
     try {
       final skyCtrl = ref.read(extensionsControllerProvider.notifier);
+      await skyCtrl.ensureInitialized().timeout(const Duration(seconds: 15));
       for (final repoUrl in StreamXAtoZRepos.defaultSkyStreamRepos) {
         try {
           await skyCtrl.addRepository(repoUrl).timeout(const Duration(seconds: 25));
         } catch (_) {}
       }
+      await Future.delayed(const Duration(seconds: 2));
       final st = ref.read(extensionsControllerProvider);
       final skyPlugins = st.availablePlugins.values.expand((e) => e).toList();
       if (skyPlugins.isNotEmpty) {
@@ -140,11 +142,11 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       }
     } catch (_) {}
 
-    // Engine 2: CloudStream (Including 18+ saved securely inside Family Mode vault)
+    // Engine 2: CloudStream (All 800+ Normal + 18+ VIP Extensions)
     if (mounted) {
       setState(() {
-        _progress = 0.35;
-        _step = '2/4 Syncing CloudStream A-to-Z Extensions...';
+        _progress = 0.25;
+        _step = '2/4 Fetching CloudStream & 18+ Repositories...';
       });
     }
     try {
@@ -155,16 +157,35 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
           await csCtrl.addRepository(r['url']!).timeout(const Duration(seconds: 25));
         } catch (_) {}
       }
+      // Wait for CloudStream 10s manifest debounce so all repos populate their plugin lists
+      for (int waitSec = 0; waitSec < 22; waitSec++) {
+        await Future.delayed(const Duration(seconds: 1));
+        final cur = ref.read(cloudStreamRepositoryProvider).repositories;
+        final totalFound = cur.fold<int>(0, (sum, repo) => sum + repo.plugins.length);
+        if (mounted) {
+          setState(() {
+            _step = '2/4 Discovered $totalFound CloudStream & 18+ plugins...';
+          });
+        }
+        if (cur.length >= 6 && totalFound > 100 && waitSec >= 12) break;
+      }
+
       final csState = ref.read(cloudStreamRepositoryProvider);
-      for (final repo in csState.repositories) {
-        final plist = repo.plugins;
-        for (int i = 0; i < plist.length; i += 8) {
-          final chunk = plist.skip(i).take(8).toList();
-          await Future.wait(chunk.map((plugin) async {
-            try {
-              await csCtrl.install(plugin).timeout(const Duration(seconds: 15));
-            } catch (_) {}
-          }));
+      final allCsPlugins = csState.repositories.expand((repo) => repo.plugins).toList();
+      int doneCount = 0;
+      for (int i = 0; i < allCsPlugins.length; i += 10) {
+        final chunk = allCsPlugins.skip(i).take(10).toList();
+        await Future.wait(chunk.map((plugin) async {
+          try {
+            await csCtrl.install(plugin).timeout(const Duration(seconds: 20));
+          } catch (_) {}
+        }));
+        doneCount += chunk.length;
+        if (mounted && allCsPlugins.isNotEmpty) {
+          setState(() {
+            _progress = 0.25 + (0.45 * (doneCount / allCsPlugins.length));
+            _step = '2/4 Installed $doneCount / ${allCsPlugins.length} CloudStream & 18+ plugins';
+          });
         }
       }
     } catch (_) {}
@@ -172,11 +193,12 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
     // Engine 3: Nuvio Scrapers
     if (mounted) {
       setState(() {
-        _progress = 0.65;
-        _step = '3/4 Syncing Nuvio A-to-Z Plugins...';
+        _progress = 0.75;
+        _step = '3/4 Syncing Nuvio Scrapers...';
       });
     }
     try {
+      await Future.delayed(const Duration(seconds: 2));
       final nuvioCtrl = ref.read(nuvioRepositoryProvider.notifier);
       for (final nUrl in StreamXAtoZRepos.defaultNuvioRepos) {
         try {
@@ -186,15 +208,18 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       }
     } catch (_) {}
 
-    // Engine 4: Stremio Add-ons
+    // Engine 4: Stremio Add-ons (Normal + 18+)
     if (mounted) {
       setState(() {
-        _progress = 0.85;
-        _step = '4/4 Syncing Stremio A-to-Z Add-ons...';
+        _progress = 0.88;
+        _step = '4/4 Installing Stremio & 18+ Add-ons...';
       });
     }
     try {
       final stremioCtrl = ref.read(addonRepositoryProvider.notifier);
+      try {
+        await stremioCtrl.autoUpdate().timeout(const Duration(seconds: 10));
+      } catch (_) {}
       final allAddons = [
         ...StreamXAtoZRepos.defaultStremioAddons,
         ...StreamXAtoZRepos.adultStremioAddons,
@@ -206,7 +231,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       }
     } catch (_) {}
 
-    await prefs.setBool('streamx_setup_v5_atoz_done', true);
+    await prefs.setBool('streamx_setup_v7_complete_done', true);
     try {
       ref.invalidate(homeDataProvider);
     } catch (_) {}
@@ -233,7 +258,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       passInput: _passCtrl.text,
     );
     final prefs = await SharedPreferences.getInstance();
-    final done = prefs.getBool('streamx_setup_v5_atoz_done') ?? false;
+    final done = prefs.getBool('streamx_setup_v7_complete_done') ?? false;
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -256,7 +281,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       _aPassCtrl.text,
     );
     final prefs = await SharedPreferences.getInstance();
-    final done = prefs.getBool('streamx_setup_v5_atoz_done') ?? false;
+    final done = prefs.getBool('streamx_setup_v7_complete_done') ?? false;
     if (!mounted) return;
     setState(() => _busy = false);
     if (ok) {

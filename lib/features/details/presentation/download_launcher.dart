@@ -70,13 +70,70 @@ class DownloadLauncher {
       }
       if (provider == null) throw Exception('No active provider');
 
-      final streams = await provider.loadStreams(resolveUrl);
+      final List<StreamResult> streams = [];
+      try {
+        final primaryStreams = await provider
+            .loadStreams(resolveUrl)
+            .timeout(const Duration(seconds: 14));
+        streams.addAll(primaryStreams);
+      } catch (_) {}
+
+      // Multi-Engine Auto-Search across all installed plugins (CloudStream, Nuvio, Stremio, SkyStream)
+      final allProviders = manager.getAllProviders();
+      final otherProviders = allProviders
+          .where((p) => p.packageName != provider?.packageName && p.hasSearch)
+          .take(28)
+          .toList();
+
+      final cleanTitle = item.title.toLowerCase().trim();
+      for (int i = 0; i < otherProviders.length; i += 7) {
+        if (isCanceled || !context.mounted) return;
+        if (streams.length >= 12) break;
+        final batch = otherProviders.skip(i).take(7).toList();
+        await Future.wait(batch.map((p) async {
+          try {
+            final results = await p
+                .search(item.title)
+                .timeout(const Duration(seconds: 10));
+            if (results.isEmpty) return;
+            final match = results.firstWhere(
+              (r) => r.title.toLowerCase().contains(cleanTitle),
+              orElse: () => results.first,
+            );
+            var found = await p
+                .loadStreams(match.url)
+                .timeout(const Duration(seconds: 12));
+            if (found.isEmpty) {
+              final det = await p
+                  .getDetails(match.url)
+                  .timeout(const Duration(seconds: 10));
+              if (det.episodes != null && det.episodes!.isNotEmpty) {
+                found = await p
+                    .loadStreams(det.episodes!.first.url)
+                    .timeout(const Duration(seconds: 12));
+              }
+            }
+            if (found.isNotEmpty) {
+              streams.addAll(found);
+            }
+          } catch (_) {}
+        }));
+      }
+
+      // Prioritize direct downloadable MP4/MKV links over .m3u8 playlists
+      streams.sort((a, b) {
+        final aHls = a.url.toLowerCase().contains('.m3u8');
+        final bHls = b.url.toLowerCase().contains('.m3u8');
+        if (aHls == bHls) return 0;
+        return aHls ? 1 : -1;
+      });
+
       if (isCanceled || !context.mounted) return;
 
       LoadingDialog.close(dialog);
 
       if (streams.isEmpty) {
-        throw Exception('No download sources found for this item.');
+        throw Exception('No download sources found across all engines.');
       }
 
       // 3. Show Source Picker
