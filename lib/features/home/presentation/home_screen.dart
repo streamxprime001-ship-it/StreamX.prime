@@ -1,3 +1,4 @@
+import '../../streamx_admin/streamx_firebase_service.dart';
 import 'package:flutter/services.dart';
 import '../../../core/cloudstream/cloudstream_provider.dart';
 import '../../cloudstream/presentation/cloudstream_badge.dart';
@@ -241,7 +242,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                         ),
                         const SizedBox(width: 6),
                         Text(
-                          activeProvider?.name ?? 'All',
+                          activeProvider?.name ?? 'All (Auto)',
                           style: TextStyle(
                             color: Theme.of(context).colorScheme.onSurface,
                             fontSize: 12,
@@ -315,9 +316,6 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
       );
     }
 
-    if (ref.watch(activeProviderProvider) == null) {
-      return _buildNoProviderState(context, l10n, isWidescreen: isWidescreen);
-    }
 
     return switch (state) {
       HomeLoading() => _checkGate(
@@ -325,6 +323,68 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           CustomScrollView(
             controller: _scrollController,
             slivers: [
+            SliverToBoxAdapter(
+              child: SafeArea(
+                bottom: false,
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(12, 6, 12, 4),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (StreamXFirebaseService.instance.show18PlusOnHome)
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 8),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                          decoration: BoxDecoration(
+                            color: const Color(0xFF3B0D11),
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(color: Colors.redAccent),
+                          ),
+                          child: Row(
+                            children: [
+                              const Icon(Icons.eighteen_up_rating_rounded, color: Colors.redAccent, size: 22),
+                              const SizedBox(width: 8),
+                              const Expanded(
+                                child: Text(
+                                  "18+ VIP Exclusive Home Active",
+                                  style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                                ),
+                              ),
+                              TextButton(
+                                onPressed: () {
+                                  StreamXFirebaseService.instance.unlock18PlusOnHome(false);
+                                  ref.invalidate(homeDataProvider);
+                                },
+                                child: const Text("Exit 18+", style: TextStyle(color: Colors.amberAccent, fontWeight: FontWeight.bold)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (!StreamXFirebaseService.instance.show18PlusOnHome)
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: ["All", "Movies", "Series", "Anime", "Music"].map((cat) {
+                              final selected = StreamXFirebaseService.instance.selectedHomeCategory == cat;
+                              return Padding(
+                                padding: const EdgeInsets.only(right: 8),
+                                child: ChoiceChip(
+                                  label: Text(cat),
+                                  selected: selected,
+                                  onSelected: (_) {
+                                    StreamXFirebaseService.instance.setHomeCategory(cat);
+                                    ref.invalidate(homeDataProvider);
+                                  },
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
               SliverToBoxAdapter(child: _buildCarouselShimmer(context)),
               SliverToBoxAdapter(child: _buildListShimmer(context)),
               SliverToBoxAdapter(child: _buildListShimmer(context)),

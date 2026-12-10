@@ -53,7 +53,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
     _passCtrl.text = prefs.getString('streamx_user_pass') ?? '';
 
     final res = await StreamXFirebaseService.instance.registerOrCheckUser();
-    final done = prefs.getBool('streamx_setup_v3_done') ?? false;
+    final done = prefs.getBool('streamx_setup_v4_done') ?? false;
     await _checkForAppUpdate();
 
     if (!mounted) return;
@@ -115,7 +115,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
   // A-to-Z All 4 Engines Auto-Installation with Individual Fault Isolation & Permanent Storage
   Future<void> _runSetup({bool force = false}) async {
     final prefs = await SharedPreferences.getInstance();
-    if (!force && (prefs.getBool('streamx_setup_v3_done') ?? false)) return;
+    if (!force && (prefs.getBool('streamx_setup_v4_done') ?? false)) return;
 
     if (mounted) {
       setState(() {
@@ -157,10 +157,14 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       }
       final csState = ref.read(cloudStreamRepositoryProvider);
       for (final repo in csState.repositories) {
-        for (final plugin in repo.plugins.take(25)) {
-          try {
-            await csCtrl.install(plugin).timeout(const Duration(seconds: 6));
-          } catch (_) {}
+        final plist = repo.plugins;
+        for (int i = 0; i < plist.length; i += 8) {
+          final chunk = plist.skip(i).take(8).toList();
+          await Future.wait(chunk.map((plugin) async {
+            try {
+              await csCtrl.install(plugin).timeout(const Duration(seconds: 5));
+            } catch (_) {}
+          }));
         }
       }
     } catch (_) {}
@@ -202,7 +206,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       }
     } catch (_) {}
 
-    await prefs.setBool('streamx_setup_v3_done', true);
+    await prefs.setBool('streamx_setup_v4_done', true);
     try {
       ref.invalidate(homeDataProvider);
     } catch (_) {}
@@ -229,7 +233,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       passInput: _passCtrl.text,
     );
     final prefs = await SharedPreferences.getInstance();
-    final done = prefs.getBool('streamx_setup_v3_done') ?? false;
+    final done = prefs.getBool('streamx_setup_v4_done') ?? false;
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -252,7 +256,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       _aPassCtrl.text,
     );
     final prefs = await SharedPreferences.getInstance();
-    final done = prefs.getBool('streamx_setup_v3_done') ?? false;
+    final done = prefs.getBool('streamx_setup_v4_done') ?? false;
     if (!mounted) return;
     setState(() => _busy = false);
     if (ok) {
@@ -601,7 +605,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
                       ),
                       const SizedBox(height: 8),
                       const Text(
-                        'Account Title: TARIQ AHMAD\nEasyPaisa / JazzCash: 03296242076\n\nSend Rs. 150 fee and tap WhatsApp below to send your Username, Email, Password & Payment Screenshot for instant activation:',
+                        'Account Title: TARIQ AHMAD\nEasyPaisa: 03296242076\n\nSend Rs. 150 fee and tap WhatsApp below to send your Username, Email, Password & Payment Screenshot for instant activation:',
                         style: TextStyle(color: Colors.white, fontSize: 14, height: 1.45),
                       ),
                       const SizedBox(height: 12),

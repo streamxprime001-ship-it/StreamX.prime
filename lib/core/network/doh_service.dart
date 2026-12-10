@@ -26,7 +26,7 @@ class DohSettings {
   final String customUrl;
 
   const DohSettings({
-    this.enabled = false,
+    this.enabled = true,
     this.provider = DohProvider.cloudflare,
     this.customUrl = '',
   });

@@ -168,7 +168,7 @@ class DashboardHeaderBar extends ConsumerWidget {
                 ),
                 const SizedBox(width: 8),
                 Text(
-                  activeProvider?.name ?? l10n.none,
+                  activeProvider?.name ?? 'All (Auto)',
                   style: TextStyle(
                     color: Theme.of(context).brightness == Brightness.dark
                         ? Colors.white

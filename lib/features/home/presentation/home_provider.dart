@@ -65,55 +65,81 @@ class HomeData extends _$HomeData {
     }
 
     try {
-      final ordered = <SkyStreamProvider>[];
-      if (activeProvider != null) ordered.add(activeProvider);
+      final rawList = <SkyStreamProvider>[];
+      if (activeProvider != null) rawList.add(activeProvider);
       for (final p in allProviders) {
-        if (!ordered.any((e) => e.name == p.name)) {
-          ordered.add(p);
+        if (!rawList.any((e) => e.name == p.name)) {
+          rawList.add(p);
         }
       }
-
+      final show18 = StreamXFirebaseService.instance.show18PlusOnHome;
+      final filtered = rawList.where((p) {
+        final n = p.name.toLowerCase();
+        final isAdult = n.contains('18+') || n.contains('adult') || n.contains('xxx') || n.contains('porn') || n.contains('gizli') || n.contains('dirty');
+        return show18 ? isAdult : !isAdult;
+      }).toList();
+      final ordered = filtered.isNotEmpty ? filtered : rawList;
+      if (activeProvider == null && ordered.length > 1) {
+        ordered.sort((a, b) {
+          final aFirst = a.name.toLowerCase().contains('allmovieland') ? 0 : 1;
+          final bFirst = b.name.toLowerCase().contains('allmovieland') ? 0 : 1;
+          return aFirst.compareTo(bFirst);
+        });
+      }
+      final cat = StreamXFirebaseService.instance.selectedHomeCategory;
+      bool matchesCat(String key, List<MultimediaItem> items) {
+        if (cat == 'All' || show18) return true;
+        final k = key.toLowerCase();
+        if (cat == 'Anime') return k.contains('anime') || k.contains('donghua') || k.contains('cartoon') || k.contains('ani');
+        if (cat == 'Movies') return k.contains('movie') || k.contains('bollywood') || k.contains('hollywood') || k.contains('film') || k.contains('trending');
+        if (cat == 'Series') return k.contains('series') || k.contains('drama') || k.contains('tv') || k.contains('show') || k.contains('season');
+        if (cat == 'Music') return k.contains('music') || k.contains('qawwali') || k.contains('song') || k.contains('audio') || k.contains('naat');
+        return true;
+      }
       final merged = <String, List<MultimediaItem>>{};
       if (ordered.isNotEmpty) {
-        final firstItems = await ordered.first.getHome();
-        if (!_isCurrent(token)) return;
-        firstItems.forEach((k, v) {
-          if (v.isNotEmpty) merged[k] = v;
-        });
-        if (merged.isNotEmpty) {
-          state = HomeSuccess(Map<String, List<MultimediaItem>>.from(merged));
-        }
-      }
-
-      if (ordered.length > 1) {
-        final show18 = StreamXFirebaseService.instance.show18PlusOnHome;
-      final safeOrdered = ordered.where((p) {
-        final n = p.name.toLowerCase();
-        final isAdult = n.contains('18+') || n.contains('adult') || n.contains('xxx') || n.contains('porn') || n.contains('gizli');
-        return !isAdult || show18;
-      }).toList();
-      final extra = safeOrdered.skip(1).toList();
-        final batch = await Future.wait(
-          extra.map((p) async {
-            try {
-              final data = await p.getHome().timeout(const Duration(seconds: 12));
-              return MapEntry(p.name, data);
-            } catch (_) {
-              return MapEntry(p.name, <String, List<MultimediaItem>>{});
-            }
-          }),
-        );
-        if (!_isCurrent(token)) return;
-        for (final entry in batch) {
-          entry.value.forEach((k, v) {
-            if (v.isNotEmpty) {
-              final key = merged.containsKey(k) ? '${entry.key} • $k' : k;
-              merged[key] = v;
-            }
+        try {
+          final firstItems = await ordered.first.getHome().timeout(const Duration(seconds: 12));
+          if (!_isCurrent(token)) return;
+          firstItems.forEach((k, v) {
+            if (v.isNotEmpty && matchesCat(k, v)) merged[k] = v;
           });
+          if (merged.isNotEmpty) {
+            state = HomeSuccess(Map<String, List<MultimediaItem>>.from(merged));
+          }
+        } catch (_) {}
+      }
+      if (ordered.length > 1) {
+        final extra = ordered.skip(1).toList();
+        for (int i = 0; i < extra.length; i += 3) {
+          if (!_isCurrent(token)) return;
+          final slice = extra.skip(i).take(3).toList();
+          final batch = await Future.wait(
+            slice.map((p) async {
+              try {
+                final data = await p.getHome().timeout(const Duration(seconds: 9));
+                return MapEntry(p.name, data);
+              } catch (_) {
+                return MapEntry(p.name, <String, List<MultimediaItem>>{});
+              }
+            }),
+          );
+          if (!_isCurrent(token)) return;
+          bool changed = false;
+          for (final entry in batch) {
+            entry.value.forEach((k, v) {
+              if (v.isNotEmpty && matchesCat(k, v)) {
+                final key = merged.containsKey(k) ? '${entry.key} • $k' : k;
+                merged[key] = v;
+                changed = true;
+              }
+            });
+          }
+          if (changed && merged.isNotEmpty) {
+            state = HomeSuccess(Map<String, List<MultimediaItem>>.from(merged));
+          }
         }
       }
-
       if (merged.isEmpty && activeProvider != null) {
         final check = _unclearedCheck(activeProvider);
         if (check != null) {

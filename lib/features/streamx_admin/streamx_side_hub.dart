@@ -18,7 +18,8 @@ class StreamXSideHubOverlay extends ConsumerStatefulWidget {
 }
 
 class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> with WidgetsBindingObserver {
-  bool _open = false;
+  bool _menuOpen = false;
+  bool _panelOpen = false;
   bool _bgMusic = true;
   bool _aiSub = true;
   bool _voiceBoost = true;
@@ -37,16 +38,17 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
     {'name': 'ARY News Live', 'cat': 'Pakistan', 'url': 'https://arynews.live/hls/arynews.m3u8'},
     {'name': 'Hum News Live', 'cat': 'Pakistan', 'url': 'https://humnews.live/hls/humnews.m3u8'},
     {'name': 'Madani Channel', 'cat': 'Pakistan', 'url': 'https://streaming.madanichannel.tv/static/streaming-playlists/hls/d3e49b76-ac06-4689-a641-9200445b647f/master.m3u8'},
-    {'name': 'Makkah Live 24/7', 'cat': 'World', 'url': 'https://cdn-globecast.akamaized.net/live/eds/saudi_quran/hls_roku/index.m3u8'},
-    {'name': 'Madinah Live 24/7', 'cat': 'World', 'url': 'https://cdn-globecast.akamaized.net/live/eds/saudi_sunnah/hls_roku/index.m3u8'},
+    {'name': 'Makkah Live 24/7', 'cat': 'Saudi Arabia', 'url': 'https://cdn-globecast.akamaized.net/live/eds/saudi_quran/hls_roku/index.m3u8'},
+    {'name': 'Madinah Live 24/7', 'cat': 'Saudi Arabia', 'url': 'https://cdn-globecast.akamaized.net/live/eds/saudi_sunnah/hls_roku/index.m3u8'},
     {'name': 'Aaj Tak India', 'cat': 'India', 'url': 'https://aajtaklive-amd.akamaized.net/hls/live/2014416/aajtak/aajtaklive/live_720p/chunks.m3u8'},
     {'name': 'India TV Live', 'cat': 'India', 'url': 'https://pl-indiatvnews.akamaized.net/out/v1/db79179b608641ceaa5a4d0dd0dca8da/index.m3u8'},
-    {'name': 'Red Bull Sports', 'cat': 'Sports', 'url': 'https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8'},
-    {'name': 'Al Jazeera Live', 'cat': 'World', 'url': 'https://live-hls-web-aje.getaj.net/AJE/index.m3u8'},
-    {'name': 'TRT World Live', 'cat': 'World', 'url': 'https://tv-trtworld.medya.trt.com.tr/master.m3u8'},
-    {'name': 'Kids Cartoons', 'cat': 'Kids', 'url': 'https://streams2.sofast.tv/ptnr-yupptv/title-BABY-SHARK-TV-ENG_yupptv/v1/master/611d79b11b77e2f571934fd80ca1413453772ac7/c8d16117-783e-4631-b504-39e74595289b/manifest.m3u8'},
-    {'name': 'Bollywood Hits', 'cat': 'Music', 'url': 'https://stream.zeno.fm/0r0xa792kwzuv'},
-    {'name': 'Punjabi Beats', 'cat': 'Music', 'url': 'https://stream.zeno.fm/f3wvbbqmdg8uv'},
+    {'name': 'Al Jazeera English', 'cat': 'UAE / World', 'url': 'https://live-hls-web-aje.getaj.net/AJE/index.m3u8'},
+    {'name': 'Sky News UK', 'cat': 'UK / USA', 'url': 'https://skynewsau-live.akamaized.net/hls/live/2002689/skynewsau-extra1/master.m3u8'},
+    {'name': 'TRT World Live', 'cat': 'UAE / World', 'url': 'https://tv-trtworld.medya.trt.com.tr/master.m3u8'},
+    {'name': 'Red Bull TV Sports', 'cat': 'Sports', 'url': 'https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8'},
+    {'name': 'Kids Cartoons 24/7', 'cat': 'Kids', 'url': 'https://streams2.sofast.tv/ptnr-yupptv/title-BABY-SHARK-TV-ENG_yupptv/v1/master/611d79b11b77e2f571934fd80ca1413453772ac7/c8d16117-783e-4631-b504-39e74595289b/manifest.m3u8'},
+    {'name': 'Bollywood Hits FM', 'cat': 'Music', 'url': 'https://stream.zeno.fm/0r0xa792kwzuv'},
+    {'name': 'Punjabi & Qawwali Radio', 'cat': 'Music', 'url': 'https://stream.zeno.fm/f3wvbbqmdg8uv'},
   ];
 
   @override
@@ -76,20 +78,49 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
           if (item is Map) {
             _channels.insert(0, {
               'name': '${item['name'] ?? 'Live'}',
-              'cat': '${item['cat'] ?? 'World'}',
+              'cat': '${item['cat'] ?? 'UAE / World'}',
               'url': '${item['url'] ?? ''}',
             });
           }
         }
       }
-      if (mounted) setState(() {});
     } catch (_) {}
+    final playlists = <String, String>{
+      'Pakistan': 'https://iptv-org.github.io/iptv/countries/pk.m3u',
+      'India': 'https://iptv-org.github.io/iptv/countries/in.m3u',
+      'Saudi Arabia': 'https://iptv-org.github.io/iptv/countries/sa.m3u',
+      'UAE / World': 'https://iptv-org.github.io/iptv/countries/ae.m3u',
+      'UK / USA': 'https://iptv-org.github.io/iptv/countries/gb.m3u',
+    };
+    for (final entry in playlists.entries) {
+      try {
+        final r = await Dio().get<String>(entry.value).timeout(const Duration(seconds: 7));
+        final lines = (r.data ?? '').split('\n');
+        String? curName;
+        int added = 0;
+        for (final raw in lines) {
+          final line = raw.trim();
+          if (line.startsWith('#EXTINF:')) {
+            final idx = line.lastIndexOf(',');
+            curName = idx != -1 ? line.substring(idx + 1).trim() : 'Live TV';
+          } else if (line.startsWith('http') && curName != null) {
+            if (!_channels.any((c) => c['url'] == line)) {
+              _channels.add({'name': curName, 'cat': entry.key, 'url': line});
+              added++;
+            }
+            curName = null;
+            if (added >= 25) break;
+          }
+        }
+      } catch (_) {}
+    }
+    if (mounted) setState(() {});
   }
 
   Future<void> _play(StrMap ch) async {
     final old = _vlc;
     final ctrl = VlcPlayerController(
-      mediaSource: VlcMediaSource(uri: Uri.parse(ch['url']!)),
+      mediaSource: VlcMediaSource.uri(Uri.parse(ch['url']!)),
       autoPlay: true,
     );
     setState(() {
@@ -103,10 +134,7 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
     setState(() => _full = !_full);
     if (_full) {
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
-      await SystemChrome.setPreferredOrientations([
-        DeviceOrientation.landscapeLeft,
-        DeviceOrientation.landscapeRight,
-      ]);
+      await SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
     } else {
       await SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
       await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
@@ -146,11 +174,53 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
     await _syncParty();
   }
 
-  void _refreshHomeForFamilyMode() {
+  void _refreshHome() {
     setState(() {});
     try {
       ref.invalidate(homeDataProvider);
     } catch (_) {}
+  }
+
+  Future<void> _handleFamilyToggle(bool wantOn) async {
+    final fb = StreamXFirebaseService.instance;
+    if (wantOn) {
+      fb.setFamilyMode(true);
+      _refreshHome();
+      return;
+    }
+    final pinCtrl = TextEditingController();
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF131B2E),
+        title: const Text('Unlock Family Mode', style: TextStyle(color: Colors.white)),
+        content: TextField(
+          controller: pinCtrl,
+          keyboardType: TextInputType.number,
+          obscureText: true,
+          style: const TextStyle(color: Colors.white),
+          decoration: const InputDecoration(
+            labelText: 'Enter Family PIN (Default: 7860)',
+            labelStyle: TextStyle(color: Colors.white70),
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(ctx, pinCtrl.text.trim() == fb.adminPin),
+            child: const Text('Unlock'),
+          ),
+        ],
+      ),
+    );
+    if (ok == true) {
+      fb.setFamilyMode(false);
+      _refreshHome();
+    } else if (ok == false && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Wrong PIN! Default Family PIN is 7860')),
+      );
+    }
   }
 
   @override
@@ -165,66 +235,224 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
       child: Stack(
         children: [
           widget.child,
-          // Compact, sleek side handle so it never covers Home Screen content
-          if (!_open)
+          // Compact side handle
+          if (!_menuOpen && !_panelOpen)
             Positioned(
               right: 0,
               top: MediaQuery.of(context).size.height * 0.44,
               child: GestureDetector(
-                onTap: () => setState(() => _open = true),
+                onTap: () => setState(() => _menuOpen = true),
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 9),
+                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
                   decoration: BoxDecoration(
                     color: const Color(0xE60B0F19),
-                    borderRadius: const BorderRadius.horizontal(left: Radius.circular(12)),
-                    border: Border.all(color: const Color(0xFF00E5FF), width: 1.2),
+                    borderRadius: const BorderRadius.horizontal(left: Radius.circular(14)),
+                    border: Border.all(color: const Color(0xFF00E5FF), width: 1.3),
                   ),
                   child: const Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Icon(Icons.live_tv_rounded, color: Color(0xFFFFFC00), size: 15),
-                      SizedBox(height: 2),
-                      Icon(Icons.shield_rounded, color: Color(0xFF00E5FF), size: 12),
+                      Icon(Icons.apps_rounded, color: Color(0xFFFFFF00), size: 16),
+                      SizedBox(height: 3),
+                      Icon(Icons.live_tv_rounded, color: Color(0xFF00E5FF), size: 14),
                     ],
                   ),
                 ),
               ),
             ),
-          if (_open)
+
+          // Bottom Glass Quick Hub Menu
+          if (_menuOpen)
+            Positioned.fill(
+              child: GestureDetector(
+                onTap: () => setState(() => _menuOpen = false),
+                child: Container(
+                  color: Colors.black54,
+                  alignment: Alignment.bottomCenter,
+                  child: GestureDetector(
+                    onTap: () {},
+                    child: Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.fromLTRB(16, 14, 16, 22),
+                      decoration: BoxDecoration(
+                        color: const Color(0xF20D1322),
+                        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+                        border: Border.all(color: const Color(0xFF00E5FF), width: 1.2),
+                      ),
+                      child: SafeArea(
+                        top: false,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(Icons.auto_awesome_rounded, color: Color(0xFFFFFF00), size: 22),
+                                const SizedBox(width: 8),
+                                const Expanded(
+                                  child: Text(
+                                    'StreamX Prime • Quick Hub',
+                                    style: TextStyle(color: Colors.white, fontSize: 17, fontWeight: FontWeight.w900),
+                                  ),
+                                ),
+                                IconButton(
+                                  onPressed: () => setState(() => _menuOpen = false),
+                                  icon: const Icon(Icons.close, color: Colors.white70),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            // Family Mode Switch
+                            Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFF151E33),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(color: fb.familyModeOn ? const Color(0xFF10B981) : Colors.redAccent),
+                              ),
+                              child: Column(
+                                children: [
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        fb.familyModeOn ? Icons.family_restroom_rounded : Icons.lock_open_rounded,
+                                        color: fb.familyModeOn ? const Color(0xFF10B981) : Colors.redAccent,
+                                      ),
+                                      const SizedBox(width: 10),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              fb.familyModeOn ? 'Family Mode: ON (Safe)' : 'Family Mode: OFF',
+                                              style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
+                                            ),
+                                            Text(
+                                              fb.familyModeOn ? '18+ content is hidden' : '18+ VIP button unlocked below',
+                                              style: const TextStyle(color: Colors.white60, fontSize: 11),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      Switch(
+                                        value: fb.familyModeOn,
+                                        activeColor: const Color(0xFF10B981),
+                                        onChanged: _handleFamilyToggle,
+                                      ),
+                                    ],
+                                  ),
+                                  if (!fb.familyModeOn) ...[
+                                    const Divider(color: Colors.white12),
+                                    SizedBox(
+                                      width: double.infinity,
+                                      child: ElevatedButton.icon(
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: fb.show18PlusOnHome ? Colors.greenAccent : Colors.redAccent,
+                                          foregroundColor: Colors.black,
+                                        ),
+                                        onPressed: () {
+                                          if (!fb.canAccess18Plus) {
+                                            ScaffoldMessenger.of(context).showSnackBar(
+                                              const SnackBar(content: Text('18+ VIP disabled by Admin for this account')),
+                                            );
+                                            return;
+                                          }
+                                          fb.unlock18PlusOnHome(!fb.show18PlusOnHome);
+                                          _refreshHome();
+                                          setState(() => _menuOpen = false);
+                                        },
+                                        icon: const Icon(Icons.eighteen_up_rating_rounded),
+                                        label: Text(
+                                          fb.show18PlusOnHome ? 'Exit 18+ Mode (Back to Normal)' : 'Open 18+ VIP Only on Home',
+                                          style: const TextStyle(fontWeight: FontWeight.w900),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            // Quick Action Grid
+                            GridView.count(
+                              shrinkWrap: true,
+                              physics: const NeverScrollableScrollPhysics(),
+                              crossAxisCount: 2,
+                              mainAxisSpacing: 10,
+                              crossAxisSpacing: 10,
+                              childAspectRatio: 2.7,
+                              children: [
+                                _hubTile(Icons.live_tv_rounded, 'All-Country Live TV', const Color(0xFF00E5FF), () {
+                                  setState(() {
+                                    _menuOpen = false;
+                                    _panelOpen = true;
+                                    _tab = 0;
+                                  });
+                                }),
+                                _hubTile(Icons.headphones_rounded, 'Music & Qawwali', const Color(0xFFFFFF00), () {
+                                  fb.unlock18PlusOnHome(false);
+                                  fb.setHomeCategory('Music');
+                                  _refreshHome();
+                                  setState(() => _menuOpen = false);
+                                }),
+                                _hubTile(Icons.groups_rounded, 'Watch Party', const Color(0xFF10B981), () {
+                                  setState(() {
+                                    _menuOpen = false;
+                                    _panelOpen = true;
+                                    _tab = 2;
+                                  });
+                                }),
+                                _hubTile(Icons.auto_fix_high_rounded, 'Prime AI Tools', const Color(0xFFA855F7), () {
+                                  setState(() {
+                                    _menuOpen = false;
+                                    _panelOpen = true;
+                                    _tab = 3;
+                                  });
+                                }),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+
+          // Full Panel for Live TV / Music Radio / Watch Party / AI Tools
+          if (_panelOpen)
             Positioned.fill(
               child: Material(
                 color: const Color(0xFF080B14),
                 child: SafeArea(
                   child: Column(
                     children: [
-                      // Header
                       Container(
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                         color: const Color(0xFF111827),
                         child: Row(
                           children: [
-                            const Icon(Icons.live_tv_rounded, color: Color(0xFFFFFC00), size: 22),
+                            const Icon(Icons.live_tv_rounded, color: Color(0xFFFFFF00), size: 22),
                             const SizedBox(width: 8),
                             const Expanded(
                               child: Text(
-                                'StreamX Prime • Live TV & Family Mode',
+                                'StreamX Prime • All-Country Live TV',
                                 style: TextStyle(color: Colors.white, fontSize: 16, fontWeight: FontWeight.bold),
                               ),
                             ),
                             IconButton(
                               onPressed: () {
                                 if (_full) _toggleFull();
-                                setState(() => _open = false);
+                                setState(() => _panelOpen = false);
                               },
                               icon: const Icon(Icons.close, color: Colors.white),
                             ),
                           ],
                         ),
                       ),
-                      // In-App Live TV Video Player (No Chrome redirection!)
                       if (_vlc != null && _active != null)
                         Container(
-                          height: _full ? MediaQuery.of(context).size.height * 0.72 : 205,
+                          height: _full ? MediaQuery.of(context).size.height * 0.72 : 210,
                           color: Colors.black,
                           child: Stack(
                             children: [
@@ -236,7 +464,7 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
                                   padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
                                   decoration: BoxDecoration(color: Colors.black54, borderRadius: BorderRadius.circular(6)),
                                   child: Text(
-                                    'LIVE IN-APP: ${_active!['name']}',
+                                    'LIVE: ${_active!['name']}',
                                     style: const TextStyle(color: Color(0xFF00E5FF), fontWeight: FontWeight.bold, fontSize: 12),
                                   ),
                                 ),
@@ -266,106 +494,13 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
                             ],
                           ),
                         ),
-                      // Family Mode Control Card (Right below Live TV header)
-                      Container(
-                        margin: const EdgeInsets.fromLTRB(12, 8, 12, 4),
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFF131B2E),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: fb.familyModeOn ? const Color(0xFF10B981) : const Color(0xFFEF4444),
-                            width: 1.2,
-                          ),
-                        ),
-                        child: Column(
-                          children: [
-                            Row(
-                              children: [
-                                Icon(
-                                  fb.familyModeOn ? Icons.family_restroom_rounded : Icons.lock_open_rounded,
-                                  color: fb.familyModeOn ? const Color(0xFF10B981) : const Color(0xFFEF4444),
-                                  size: 22,
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        fb.familyModeOn ? 'Family Mode: ON (Safe Mode)' : 'Family Mode: OFF',
-                                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 14),
-                                      ),
-                                      Text(
-                                        fb.familyModeOn
-                                            ? '18+ plugins are hidden from Home Screen'
-                                            : '18+ Adult section unlocked below',
-                                        style: const TextStyle(color: Colors.white60, fontSize: 11),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                                Switch(
-                                  value: fb.familyModeOn,
-                                  activeColor: const Color(0xFF10B981),
-                                  onChanged: (v) {
-                                    fb.setFamilyMode(v);
-                                    _refreshHomeForFamilyMode();
-                                  },
-                                ),
-                              ],
-                            ),
-                            // Appears ONLY when Family Mode is turned OFF
-                            if (!fb.familyModeOn) ...[
-                              const Divider(color: Colors.white12, height: 10),
-                              Row(
-                                children: [
-                                  const Icon(Icons.eighteen_up_rating_rounded, color: Colors.redAccent, size: 22),
-                                  const SizedBox(width: 8),
-                                  const Expanded(
-                                    child: Text(
-                                      '18+ Adult VIP Section',
-                                      style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
-                                    ),
-                                  ),
-                                  ElevatedButton(
-                                    style: ElevatedButton.styleFrom(
-                                      backgroundColor: fb.show18PlusOnHome ? Colors.greenAccent : Colors.redAccent,
-                                      foregroundColor: Colors.black,
-                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                                    ),
-                                    onPressed: () {
-                                      if (!fb.canAccess18Plus) {
-                                        ScaffoldMessenger.of(context).showSnackBar(
-                                          const SnackBar(content: Text('18+ VIP disabled by Admin for this account')),
-                                        );
-                                        return;
-                                      }
-                                      fb.unlock18PlusOnHome(!fb.show18PlusOnHome);
-                                      _refreshHomeForFamilyMode();
-                                      if (fb.show18PlusOnHome) {
-                                        setState(() => _open = false);
-                                      }
-                                    },
-                                    child: Text(
-                                      fb.show18PlusOnHome ? 'Active on Home ✓' : 'Open 18+ on Home',
-                                      style: const TextStyle(fontWeight: FontWeight.w900, fontSize: 12),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                      // Navigation Chips
                       SingleChildScrollView(
                         scrollDirection: Axis.horizontal,
                         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                         child: Row(
                           children: [
                             _chip(0, 'All-Country Live TV'),
-                            _chip(1, 'Screen-Off Music'),
+                            _chip(1, 'Screen-Off Radio'),
                             _chip(2, 'Watch Party'),
                             _chip(3, 'Prime AI Tools'),
                           ],
@@ -381,6 +516,31 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
       ),
     );
   }
+
+  Widget _hubTile(IconData icon, String title, Color accent, VoidCallback onTap) => InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12),
+          decoration: BoxDecoration(
+            color: const Color(0xFF151E33),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: accent.withValues(alpha: 0.5)),
+          ),
+          child: Row(
+            children: [
+              Icon(icon, color: accent, size: 22),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
 
   Widget _chip(int i, String t) => Padding(
         padding: const EdgeInsets.only(right: 8),
@@ -407,7 +567,7 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
               onChanged: (v) => setState(() => _q = v),
               decoration: const InputDecoration(
                 isDense: true,
-                hintText: 'Search Pakistan, India, Sports, World TV...',
+                hintText: 'Search Pakistan, India, Saudi, UAE, UK, Sports...',
                 hintStyle: TextStyle(color: Colors.white54),
                 prefixIcon: Icon(Icons.search, color: Color(0xFF00E5FF)),
               ),
@@ -418,13 +578,13 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
             child: ListView(
               scrollDirection: Axis.horizontal,
               padding: const EdgeInsets.symmetric(horizontal: 12),
-              children: ['All', 'Pakistan', 'India', 'Sports', 'Kids', 'Music', 'World']
+              children: ['All', 'Pakistan', 'India', 'Saudi Arabia', 'UAE / World', 'UK / USA', 'Sports', 'Kids', 'Music']
                   .map((c) => Padding(
                         padding: const EdgeInsets.only(right: 6),
                         child: FilterChip(
                           selected: _cat == c,
                           label: Text(c, style: const TextStyle(fontSize: 12)),
-                          selectedColor: const Color(0xFFFFFC00),
+                          selectedColor: const Color(0xFFFFFF00),
                           onSelected: (_) => setState(() => _cat = c),
                         ),
                       ))
@@ -438,7 +598,7 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
                 dense: true,
                 leading: const Icon(Icons.play_circle_fill, color: Color(0xFF00E5FF)),
                 title: Text(list[i]['name']!, style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),
-                subtitle: Text('${list[i]['cat']!} • Plays Inside App', style: const TextStyle(color: Color(0xFFFFFC00), fontSize: 11)),
+                subtitle: Text('${list[i]['cat']} • Plays Inside App', style: const TextStyle(color: Color(0xFFFFFF00), fontSize: 11)),
                 onTap: () => _play(list[i]),
               ),
             ),
@@ -457,7 +617,7 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
             onChanged: (v) => setState(() => _bgMusic = v),
           ),
           ...mList.map((m) => ListTile(
-                leading: const Icon(Icons.headphones, color: Color(0xFFFFFC00)),
+                leading: const Icon(Icons.headphones, color: Color(0xFFFFFF00)),
                 title: Text(m['name']!, style: const TextStyle(color: Colors.white)),
                 onTap: () => _play(m),
               )),
@@ -481,7 +641,7 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
                 ElevatedButton(onPressed: _syncParty, child: const Text('Sync')),
                 IconButton(
                   onPressed: () => Clipboard.setData(ClipboardData(text: _roomCtrl.text)),
-                  icon: const Icon(Icons.copy, color: Color(0xFFFFFC00)),
+                  icon: const Icon(Icons.copy, color: Color(0xFFFFFF00)),
                 ),
               ],
             ),

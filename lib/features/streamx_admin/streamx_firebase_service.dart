@@ -11,7 +11,7 @@ class StreamXFirebaseService {
   static const String adminEmail = 'streamx.prime001@gmail.com';
   static const String adminName = 'Tariq';
   static const String adminPinDefault = '7860';
-  static const String adminPassDefault = 'tariq0441';
+  static const String adminPassDefault = 'Tariq0441#';
   static const String supportWhatsApp = '923296242076';
   static const String easyPaisaNumber = '03296242076';
   static const String accountHolderName = 'TARIQ AHMAD';
@@ -33,6 +33,8 @@ class StreamXFirebaseService {
   // Family Mode: ON by default (hides 18+ from Home until user turns Family Mode OFF & unlocks 18+)
   bool familyModeOn = true;
   bool user18UnlockedOnHome = false;
+  String selectedHomeCategory = 'All';
+  void setHomeCategory(String cat) { selectedHomeCategory = cat; }
 
   String adminPin = adminPinDefault;
   String adminPass = adminPassDefault;
@@ -206,7 +208,7 @@ class StreamXFirebaseService {
       user18PlusEnabled = data['adultEnabled'] != false;
       final status = (data['status'] ?? 'pending').toString();
       final expiry = int.tryParse((data['expiry'] ?? 0).toString()) ?? 0;
-      if (status == 'active' && (expiry == 0 || expiry > now)) {
+      if ((status == 'active' || status == 'approved') && (expiry == 0 || expiry > now)) {
         return {
           'allowed': true,
           'status': 'active',
