@@ -133,6 +133,24 @@ class DownloadService {
 
   Stream<TaskUpdate> get updates => _updatesController.stream;
 
+
+  Future<void> _exportToPublicDownloads(String sourcePath, String fileName) async {
+    try {
+      if (!Platform.isAndroid) return;
+      final src = File(sourcePath);
+      if (!await src.exists()) return;
+      final pubDir = Directory('/storage/emulated/0/Download/StreamX Prime');
+      if (!await pubDir.exists()) {
+        await pubDir.create(recursive: true);
+      }
+      final safeName = fileName.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
+      final dest = File('${pubDir.path}/$safeName');
+      if (!await dest.exists()) {
+        await src.copy(dest.path);
+      }
+    } catch (_) {}
+  }
+
   void dispose() {
     _updatesSubscription?.cancel();
     unawaited(_continuedProcessing.dispose());
@@ -979,21 +997,5 @@ class DownloadMetadata {
     return "${mb.toStringAsFixed(2)} MB";
   }
 
-  Future<void> _exportToPublicDownloads(String sourcePath, String fileName) async {
-    try {
-      if (!Platform.isAndroid) return;
-      final src = File(sourcePath);
-      if (!await src.exists()) return;
-      final pubDir = Directory('/storage/emulated/0/Download/StreamX Prime');
-      if (!await pubDir.exists()) {
-        await pubDir.create(recursive: true);
-      }
-      final safeName = fileName.replaceAll(RegExp(r'[\\/:*?"<>|]'), '_');
-      final dest = File('${pubDir.path}/$safeName');
-      if (!await dest.exists()) {
-        await src.copy(dest.path);
-      }
-    } catch (_) {}
-  }
 
 }
