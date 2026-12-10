@@ -329,7 +329,47 @@ class DetailsController extends _$DetailsController {
         // Run Metadata Resolution in background silently (fire-and-forget).
         unawaited(_resolveMetadataInBackground(withProvider));
       } else {
-        throw Exception("No provider selected or found for this item");
+        // Auto-resolve across ALL installed providers (CloudStream + SkyStream + Nuvio + Stremio)
+        final allProviders = manager.getAllProviders();
+        MultimediaItem? autoFetched;
+        SkyStreamProvider? matchedProv;
+        for (final p in allProviders) {
+          try {
+            final results = await p.search(item.title);
+            if (!ref.mounted) return;
+            if (results.isNotEmpty) {
+              matchedProv = p;
+              autoFetched = await p.getDetails(results.first.url);
+              break;
+            }
+          } catch (_) {}
+        }
+        if (!ref.mounted) return;
+        if (autoFetched != null && matchedProv != null) {
+          final withProvider = autoFetched.copyWith(
+            provider: matchedProv.packageName,
+            tmdbId: autoFetched.tmdbId ?? item.tmdbId,
+            imdbId: autoFetched.imdbId ?? item.imdbId,
+          );
+          final sortedEpisodes = _processEpisodes(
+            withProvider.episodes,
+            withProvider,
+            isInitial: true,
+          );
+          state = state.copyWith(
+            details: AsyncData(withProvider.copyWith(episodes: sortedEpisodes)),
+            item: withProvider.copyWith(episodes: sortedEpisodes),
+          );
+          unawaited(_resolveMetadataInBackground(withProvider));
+        } else {
+          // Fallback: show item details directly instead of throwing error
+          final fallbackProv = allProviders.isNotEmpty ? allProviders.first.packageName : null;
+          final fallbackItem = item.copyWith(provider: fallbackProv);
+          state = state.copyWith(
+            details: AsyncData(fallbackItem),
+            item: fallbackItem,
+          );
+        }
       }
     } catch (e, st) {
       if (ref.mounted) {

@@ -190,7 +190,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                 .withValues(alpha: opacity),
           ),
         ),
-        title: Text(l10n.appTitle),
+        title: const Text('StreamX Prime'),
         actions: [
           // 1. Search Action Button
           Padding(

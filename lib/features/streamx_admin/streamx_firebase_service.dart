@@ -115,6 +115,10 @@ class StreamXFirebaseService {
     if (patch.isNotEmpty) await _dio.patch('$baseUrl/config.json', data: patch);
   }
 
+  Future<void> resetUserDevice(String userId) async {
+    await _dio.patch('$baseUrl/users/$userId.json', data: {'deviceId': ''});
+  }
+
   Future<void> updateGlobalConfig(JsonMap patch) async {
     await _dio.patch('$baseUrl/config.json', data: patch);
     await loadConfig();

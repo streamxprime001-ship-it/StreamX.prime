@@ -64,6 +64,10 @@ class DownloadLauncher {
         }
       }
       provider ??= _ref.read(activeProviderProvider);
+      if (provider == null) {
+        final all = manager.getAllProviders();
+        if (all.isNotEmpty) provider = all.first;
+      }
       if (provider == null) throw Exception('No active provider');
 
       final streams = await provider.loadStreams(resolveUrl);

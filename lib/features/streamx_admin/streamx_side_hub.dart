@@ -215,6 +215,9 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
     );
     if (ok == true) {
       fb.setFamilyMode(false);
+      if (fb.canAccess18Plus) {
+        fb.unlock18PlusOnHome(true);
+      }
       _refreshHome();
     } else if (ok == false && mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
@@ -264,7 +267,9 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
           // Bottom Glass Quick Hub Menu
           if (_menuOpen)
             Positioned.fill(
-              child: GestureDetector(
+              child: Material(
+          type: MaterialType.transparency,
+          child: GestureDetector(
                 onTap: () => setState(() => _menuOpen = false),
                 child: Container(
                   color: Colors.black54,
@@ -419,7 +424,8 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
               ),
             ),
 
-          // Full Panel for Live TV / Music Radio / Watch Party / AI Tools
+            ),
+// Full Panel for Live TV / Music Radio / Watch Party / AI Tools
           if (_panelOpen)
             Positioned.fill(
               child: Material(
@@ -456,7 +462,15 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
                           color: Colors.black,
                           child: Stack(
                             children: [
-                              Center(child: VlcPlayer(controller: _vlc!)),
+                              SizedBox.expand(
+                      child: VlcPlayer(
+                        controller: _vlc!,
+                        aspectRatio: 16 / 9,
+                        placeholder: const Center(
+                          child: CircularProgressIndicator(color: Color(0xFF00E5FF)),
+                        ),
+                      ),
+                    ),
                               Positioned(
                                 left: 10,
                                 top: 8,

@@ -569,7 +569,13 @@ class _DetailsScreenState extends ConsumerState<DetailsScreen> {
         // Trailers
         if (item.trailers != null && item.trailers!.isNotEmpty) ...[
           const SizedBox(height: 32),
-          TrailersSection(trailers: item.trailers!),
+          DetailsActionButtons(
+                      item: item,
+                      details: details,
+                      itemUrl: widget.item.url,
+                    ),
+                    const SizedBox(height: 12),
+                    TrailersSection(trailers: item.trailers!),
         ],
 
         // Recommendations
