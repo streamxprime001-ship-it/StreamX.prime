@@ -53,7 +53,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
     _passCtrl.text = prefs.getString('streamx_user_pass') ?? '';
 
     final res = await StreamXFirebaseService.instance.registerOrCheckUser();
-    final done = prefs.getBool('streamx_setup_v10_atoz_done') ?? false;
+    final done = prefs.getBool('streamx_setup_v12_atoz_final_done') ?? false;
     await _checkForAppUpdate();
 
     if (!mounted) return;
@@ -115,7 +115,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
         // A-to-Z All 4 Engines Auto-Installation (Live Master Index + Kids + 18+ VIP + Nuvio + Stremio)
   Future<void> _runSetup({bool force = false}) async {
     final prefs = await SharedPreferences.getInstance();
-    if (!force && (prefs.getBool('streamx_setup_v10_atoz_done') ?? false)) return;
+    if (!force && (prefs.getBool('streamx_setup_v12_atoz_final_done') ?? false)) return;
 
     if (mounted) {
       setState(() {
@@ -171,7 +171,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       } catch (_) {}
 
       final urlList = repoUrls.toList();
-      for (int i = 0; i < urlList.length; i += 6) {
+      for (int i = 0; i < urlList.length; i += 10) {
         final batch = urlList.skip(i).take(6).toList();
         await Future.wait(batch.map((u) async {
           try {
@@ -180,7 +180,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
         }));
       }
 
-      for (int waitSec = 0; waitSec < 25; waitSec++) {
+      for (int waitSec = 0; waitSec < 36; waitSec++) {
         await Future.delayed(const Duration(seconds: 1));
         final cur = ref.read(cloudStreamRepositoryProvider).repositories;
         final totalFound = cur.fold<int>(0, (sum, repo) => sum + repo.plugins.length);
@@ -189,7 +189,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
             _step = '2/4 Loaded ${cur.length} repos ($totalFound plugins & 18+ VIP)...';
           });
         }
-        if (cur.length >= 15 && totalFound >= 450 && waitSec >= 12) break;
+        if (cur.length >= urlList.length - 2 && waitSec >= 18) break;
       }
 
       final csState = ref.read(cloudStreamRepositoryProvider);
@@ -203,6 +203,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
           } catch (_) {}
         }));
         doneCount += chunk.length;
+        await Future.delayed(const Duration(milliseconds: 60));
         if (mounted && allCsPlugins.isNotEmpty) {
           setState(() {
             _progress = 0.25 + (0.45 * (doneCount / allCsPlugins.length));
@@ -253,7 +254,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       }
     } catch (_) {}
 
-    await prefs.setBool('streamx_setup_v10_atoz_done', true);
+    await prefs.setBool('streamx_setup_v12_atoz_final_done', true);
     try {
       ref.invalidate(homeDataProvider);
     } catch (_) {}
@@ -280,7 +281,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       passInput: _passCtrl.text,
     );
     final prefs = await SharedPreferences.getInstance();
-    final done = prefs.getBool('streamx_setup_v10_atoz_done') ?? false;
+    final done = prefs.getBool('streamx_setup_v12_atoz_final_done') ?? false;
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -303,7 +304,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       _aPassCtrl.text,
     );
     final prefs = await SharedPreferences.getInstance();
-    final done = prefs.getBool('streamx_setup_v10_atoz_done') ?? false;
+    final done = prefs.getBool('streamx_setup_v12_atoz_final_done') ?? false;
     if (!mounted) return;
     setState(() => _busy = false);
     if (ok) {
@@ -946,16 +947,68 @@ class _StreamXAdminDashboardScreenState extends State<StreamXAdminDashboardScree
                         style: const TextStyle(color: Colors.white),
                         decoration: const InputDecoration(labelText: 'Package Fee (PKR)'),
                       ),
-                      DropdownButtonFormField<String>(
-                        value: _editStatus,
-                        dropdownColor: const Color(0xFF141414),
-                        style: const TextStyle(color: Colors.white),
-                        items: const [
-                          DropdownMenuItem(value: 'active', child: Text('Active')),
-                          DropdownMenuItem(value: 'pending', child: Text('Pending')),
-                          DropdownMenuItem(value: 'blocked', child: Text('Blocked')),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          for (final stOpt in [
+                            ('active', 'Active', Colors.greenAccent),
+                            ('pending', 'Pending', Colors.amberAccent),
+                            ('blocked', 'Blocked', Colors.redAccent),
+                          ])
+                            Expanded(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 3),
+                                child: OutlinedButton(
+                                  style: OutlinedButton.styleFrom(
+                                    backgroundColor: _editStatus == stOpt.$1
+                                        ? stOpt.$3.withValues(alpha: 0.22)
+                                        : Colors.transparent,
+                                    side: BorderSide(
+                                      color: _editStatus == stOpt.$1 ? stOpt.$3 : Colors.white24,
+                                      width: _editStatus == stOpt.$1 ? 1.6 : 1,
+                                    ),
+                                    padding: const EdgeInsets.symmetric(vertical: 10),
+                                  ),
+                                  onPressed: () => setState(() => _editStatus = stOpt.$1),
+                                  child: Text(
+                                    stOpt.$2,
+                                    style: TextStyle(
+                                      color: _editStatus == stOpt.$1 ? stOpt.$3 : Colors.white70,
+                                      fontWeight: FontWeight.bold,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
                         ],
-                        onChanged: (v) => setState(() => _editStatus = v ?? 'active'),
+                      ),
+                      const SizedBox(height: 8),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: Color(0xFF00E5FF)),
+                            foregroundColor: const Color(0xFF00E5FF),
+                          ),
+                          onPressed: () async {
+                            final id = _editId!;
+                            await fb.resetUserDevice(id);
+                            await _reload();
+                            if (mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                const SnackBar(
+                                  content: Text('Device ID Reset! User can now login on new phone.'),
+                                ),
+                              );
+                            }
+                          },
+                          icon: const Icon(Icons.phonelink_erase, size: 18),
+                          label: const Text(
+                            'Reset Device ID (Allow New Phone)',
+                            style: TextStyle(fontWeight: FontWeight.bold),
+                          ),
+                        ),
                       ),
                       SwitchListTile(
                         title: const Text('Allow 18+ VIP', style: TextStyle(color: Colors.white)),

@@ -97,20 +97,26 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
       'UK / USA': 'https://iptv-org.github.io/iptv/countries/gb.m3u',
       'All Countries (7500+)': 'https://iptv-org.github.io/iptv/index.m3u',
     };
+    final Set<String> seenUrls = _channels.map((c) => c['url'] ?? '').toSet();
     for (final entry in playlists.entries) {
       try {
         final r = await Dio().get<String>(entry.value).timeout(const Duration(seconds: 15));
         final lines = (r.data ?? '').split('\n');
         String? curName;
         int added = 0;
+        int processed = 0;
         final int maxPerList = entry.key == 'All Countries (7500+)' ? 8000 : 600;
         for (final raw in lines) {
+          processed++;
+          if (processed % 300 == 0) {
+            await Future.delayed(Duration.zero);
+          }
           final line = raw.trim();
           if (line.startsWith('#EXTINF:')) {
             final idx = line.lastIndexOf(',');
             curName = idx != -1 ? line.substring(idx + 1).trim() : 'Live TV';
           } else if (line.startsWith('http') && curName != null) {
-            if (!_channels.any((c) => c['url'] == line)) {
+            if (seenUrls.add(line)) {
               _channels.add({'name': curName, 'cat': entry.key, 'url': line});
               added++;
             }
@@ -187,48 +193,38 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
     } catch (_) {}
   }
 
-  Future<void> _handleFamilyToggle(bool wantOn) async {
+  Future<void> _handleFamilyToggle(bool val) async {
     final fb = StreamXFirebaseService.instance;
-    if (wantOn) {
+    if (val) {
       fb.setFamilyMode(true);
+      fb.unlock18PlusOnHome(false);
+      setState(() => _showInlinePin = false);
       _refreshHome();
       return;
     }
-    final pinCtrl = TextEditingController();
-    final ok = await showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: const Color(0xFF131B2E),
-        title: const Text('Unlock Family Mode', style: TextStyle(color: Colors.white)),
-        content: TextField(
-          controller: pinCtrl,
-          keyboardType: TextInputType.number,
-          obscureText: true,
-          style: const TextStyle(color: Colors.white),
-          decoration: const InputDecoration(
-            labelText: 'Enter Family PIN (Default: 7860)',
-            labelStyle: TextStyle(color: Colors.white70),
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
-          ElevatedButton(
-            onPressed: () => Navigator.pop(ctx, pinCtrl.text.trim() == fb.adminPin),
-            child: const Text('Unlock'),
-          ),
-        ],
-      ),
-    );
-    if (ok == true) {
+    setState(() {
+      _inlinePinCtrl.clear();
+      _showInlinePin = true;
+    });
+  }
+
+  Future<void> _submitInlinePin() async {
+    final fb = StreamXFirebaseService.instance;
+    final entered = _inlinePinCtrl.text.trim();
+    if (entered.length < 4) return;
+    if (!fb.hasCustomFamilyPin) {
+      await fb.setCustomFamilyPin(entered);
       fb.setFamilyMode(false);
-      if (fb.canAccess18Plus) {
-        fb.unlock18PlusOnHome(true);
-      }
+      fb.unlock18PlusOnHome(true);
+      if (mounted) setState(() => _showInlinePin = false);
       _refreshHome();
-    } else if (ok == false && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Wrong PIN! Default Family PIN is 7860')),
-      );
+      return;
+    }
+    if (fb.verifyFamilyPin(entered)) {
+      fb.setFamilyMode(false);
+      fb.unlock18PlusOnHome(true);
+      if (mounted) setState(() => _showInlinePin = false);
+      _refreshHome();
     }
   }
 
@@ -351,6 +347,49 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
                                       ),
                                     ],
                                   ),
+                  if (_showInlinePin && fb.familyModeOn)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 8, bottom: 4),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: SizedBox(
+                              height: 40,
+                              child: TextField(
+                                controller: _inlinePinCtrl,
+                                keyboardType: TextInputType.number,
+                                obscureText: true,
+                                style: const TextStyle(color: Colors.white, fontSize: 13),
+                                decoration: InputDecoration(
+                                  hintText: fb.hasCustomFamilyPin
+                                      ? 'Enter Your PIN'
+                                      : 'Create 4-Digit PIN',
+                                  hintStyle: const TextStyle(color: Colors.white54, fontSize: 12),
+                                  contentPadding: const EdgeInsets.symmetric(horizontal: 10),
+                                  filled: true,
+                                  fillColor: Colors.white10,
+                                  border: OutlineInputBorder(
+                                    borderRadius: BorderRadius.circular(8),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          FilledButton(
+                            onPressed: _submitInlinePin,
+                            style: FilledButton.styleFrom(
+                              backgroundColor: const Color(0xFF00E5FF),
+                              foregroundColor: Colors.black,
+                            ),
+                            child: Text(
+                              fb.hasCustomFamilyPin ? 'Unlock 18+' : 'Save & Unlock',
+                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 12),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                                   if (!fb.familyModeOn) ...[
                                     const Divider(color: Colors.white12),
                                     SizedBox(
