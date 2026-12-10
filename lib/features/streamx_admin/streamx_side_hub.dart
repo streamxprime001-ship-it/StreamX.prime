@@ -120,7 +120,7 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
   Future<void> _play(StrMap ch) async {
     final old = _vlc;
     final ctrl = VlcPlayerController(
-      mediaSource: VlcMediaSource(Uri.parse(ch['url']!)),
+      mediaSource: VlcMediaSource(uri: Uri.parse(ch['url']!), isLive: true),
       autoPlay: true,
     );
     setState(() {
