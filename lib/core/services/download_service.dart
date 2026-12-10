@@ -408,6 +408,7 @@ class DownloadService {
 
   void _handleStatusUpdate(TaskStatusUpdate update, String trackingUrl) {
     if (update.status == TaskStatus.complete) {
+        unawaited(() async { final p = await update.task.filePath(); await _exportToPublicDownloads(p, update.task.filename); }());
       _ref.read(activeDownloadsProvider.notifier).remove(trackingUrl);
       _ref.read(downloadProgressProvider.notifier).remove(trackingUrl);
     } else if (update.status == TaskStatus.failed ||

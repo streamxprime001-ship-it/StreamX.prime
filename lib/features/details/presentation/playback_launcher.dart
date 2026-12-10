@@ -159,15 +159,126 @@ class PlaybackLauncher {
     String videoUrl, {
     Episode? episode,
     List<StreamResult> preloadedStreams = const <StreamResult>[],
-  }) {
+  }) async {
     // Recheck after asynchronous lookups and external-player fallbacks.
-    if (_playerAlreadyUp(context)) return Future<void>.value();
+    if (_playerAlreadyUp(context)) return;
+
+    final List<StreamResult> resolvedStreams = List<StreamResult>.of(preloadedStreams);
+
+    // Multi-Engine Hindi-First Auto-Search on Play so player never fails on 1 dead server
+    if (resolvedStreams.isEmpty &&
+        !AppUtils.isLocalFile(videoUrl) &&
+        item.contentType != MultimediaContentType.livestream) {
+      bool isCanceled = false;
+      final dialog = LoadingDialog.open(
+        context,
+        message: 'Searching Hindi & All 4 Engines...',
+        onCancel: () => isCanceled = true,
+      );
+      try {
+        final manager = _ref.read(extensionManagerProvider.notifier);
+        SkyStreamProvider? primaryProv;
+        if (item.provider != null) {
+          try {
+            final val = item.provider!;
+            primaryProv = manager.getAllProviders().firstWhere(
+              (p) => p.packageName == val || p.name == val,
+            );
+          } catch (_) {}
+        }
+        primaryProv ??= _ref.read(activeProviderProvider);
+
+        if (primaryProv != null) {
+          try {
+            final pStreams = await primaryProv
+                .loadStreams(videoUrl)
+                .timeout(const Duration(seconds: 12));
+            resolvedStreams.addAll(pStreams);
+          } catch (_) {}
+        }
+
+        int provPriority(SkyStreamProvider p) {
+          final n = '${p.name} ${p.packageName}'.toLowerCase();
+          if (n.contains('hindi') || n.contains('hdhub') || n.contains('4khd') ||
+              n.contains('uhd') || n.contains('vega') || n.contains('moviesmod') ||
+              n.contains('bolly') || n.contains('desire') || n.contains('katmovie')) return 0;
+          if (n.contains('nuvio') || n.contains('torrentio') || n.contains('mediafusion') ||
+              n.contains('comet') || n.contains('csx') || n.contains('phisher')) return 1;
+          return 2;
+        }
+
+        final otherProviders = manager
+            .getAllProviders()
+            .where((p) => p.packageName != primaryProv?.packageName && p.hasSearch)
+            .toList()
+          ..sort((a, b) => provPriority(a).compareTo(provPriority(b)));
+
+        final searchPool = otherProviders.take(28).toList();
+        final cleanTitle = item.title.toLowerCase().trim();
+
+        for (int i = 0; i < searchPool.length; i += 7) {
+          if (isCanceled || !context.mounted) break;
+          if (resolvedStreams.length >= 12) break;
+          final batch = searchPool.skip(i).take(7).toList();
+          await Future.wait(batch.map((p) async {
+            try {
+              final results = await p
+                  .search(item.title)
+                  .timeout(const Duration(seconds: 9));
+              if (results.isEmpty) return;
+              final match = results.firstWhere(
+                (r) => r.title.toLowerCase().contains(cleanTitle),
+                orElse: () => results.first,
+              );
+              var found = await p
+                  .loadStreams(match.url)
+                  .timeout(const Duration(seconds: 11));
+              if (found.isEmpty) {
+                final det = await p
+                    .getDetails(match.url)
+                    .timeout(const Duration(seconds: 9));
+                if (det.episodes != null && det.episodes!.isNotEmpty) {
+                  found = await p
+                      .loadStreams(det.episodes!.first.url)
+                      .timeout(const Duration(seconds: 11));
+                }
+              }
+              if (found.isNotEmpty) {
+                resolvedStreams.addAll(found);
+              }
+            } catch (_) {}
+          }));
+        }
+
+        int streamScore(StreamResult s) {
+          final label = '${s.toString()} ${s.url}'.toLowerCase();
+          int score = 0;
+          if (label.contains('hindi') || label.contains('hin') || label.contains('dual') ||
+              label.contains('urdu') || label.contains('bollywood')) {
+            score -= 100;
+          }
+          if (label.contains('1080p') || label.contains('720p')) score -= 25;
+          return score;
+        }
+
+        resolvedStreams.sort((a, b) => streamScore(a).compareTo(streamScore(b)));
+      } catch (_) {
+      } finally {
+        if (context.mounted && !isCanceled) {
+          LoadingDialog.close(dialog);
+        }
+      }
+
+      if (isCanceled || !context.mounted) return;
+    }
+
+    if (_playerAlreadyUp(context)) return;
     return PlayerRoute(
       $extra: PlayerRouteExtra(
         item: item,
         videoUrl: videoUrl,
         episode: episode,
-        preloadedStreams: preloadedStreams.isEmpty ? null : preloadedStreams,
+        preloadedStreams: resolvedStreams.isEmpty ? null : resolvedStreams,
       ),
     ).push<void>(context);
   }

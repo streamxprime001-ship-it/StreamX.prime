@@ -70,26 +70,42 @@ class DownloadLauncher {
       }
       if (provider == null) throw Exception('No active provider');
 
-      final List<StreamResult> streams = [];
+      final List<StreamResult> rawStreams = [];
       try {
         final primaryStreams = await provider
             .loadStreams(resolveUrl)
             .timeout(const Duration(seconds: 14));
-        streams.addAll(primaryStreams);
+        rawStreams.addAll(primaryStreams);
       } catch (_) {}
 
-      // Multi-Engine Auto-Search across all installed plugins (CloudStream, Nuvio, Stremio, SkyStream)
       final allProviders = manager.getAllProviders();
+      int provPriority(SkyStreamProvider p) {
+        final n = '${p.name} ${p.packageName}'.toLowerCase();
+        if (n.contains('hindi') || n.contains('hdhub') || n.contains('4khd') ||
+            n.contains('uhd') || n.contains('vega') || n.contains('moviesmod') ||
+            n.contains('bolly') || n.contains('desire') || n.contains('katmovie')) return 0;
+        if (n.contains('nuvio') || n.contains('torrentio') || n.contains('mediafusion') ||
+            n.contains('comet') || n.contains('csx') || n.contains('phisher')) return 1;
+        return 2;
+      }
+
       final otherProviders = allProviders
           .where((p) => p.packageName != provider?.packageName && p.hasSearch)
-          .take(28)
-          .toList();
+          .toList()
+        ..sort((a, b) => provPriority(a).compareTo(provPriority(b)));
 
+      final searchPool = otherProviders.take(36).toList();
       final cleanTitle = item.title.toLowerCase().trim();
-      for (int i = 0; i < otherProviders.length; i += 7) {
+
+      for (int i = 0; i < searchPool.length; i += 9) {
         if (isCanceled || !context.mounted) return;
-        if (streams.length >= 12) break;
-        final batch = otherProviders.skip(i).take(7).toList();
+        final directCount = rawStreams.where((s) {
+          final u = s.url.toLowerCase();
+          return !u.contains('.m3u8') && !u.contains('.mpd');
+        }).length;
+        if (directCount >= 14) break;
+
+        final batch = searchPool.skip(i).take(9).toList();
         await Future.wait(batch.map((p) async {
           try {
             final results = await p
@@ -114,26 +130,54 @@ class DownloadLauncher {
               }
             }
             if (found.isNotEmpty) {
-              streams.addAll(found);
+              rawStreams.addAll(found);
             }
           } catch (_) {}
         }));
       }
 
-      // Prioritize direct downloadable MP4/MKV links over .m3u8 playlists
-      streams.sort((a, b) {
-        final aHls = a.url.toLowerCase().contains('.m3u8');
-        final bHls = b.url.toLowerCase().contains('.m3u8');
-        if (aHls == bHls) return 0;
-        return aHls ? 1 : -1;
-      });
+      final directFiles = rawStreams.where((s) {
+        final u = s.url.toLowerCase();
+        return !u.contains('.m3u8') && !u.contains('.mpd') && !u.contains('playlist.m3u');
+      }).toList();
+
+      final candidates = directFiles.isNotEmpty ? directFiles : rawStreams;
+
+      bool isOversizedOr4K(StreamResult s) {
+        final label = s.toString().toLowerCase();
+        if (label.contains('remux') || label.contains('2160p') || label.contains('4k')) return true;
+        final gbMatch = RegExp(r'(\d+(?:\.\d+)?)\s*gb').firstMatch(label);
+        if (gbMatch != null) {
+          final gb = double.tryParse(gbMatch.group(1) ?? '0') ?? 0;
+          if (gb > 3.8) return true;
+        }
+        return false;
+      }
+
+      final mobileSized = candidates.where((s) => !isOversizedOr4K(s)).toList();
+      final streams = mobileSized.isNotEmpty ? mobileSized : candidates;
+
+      int streamScore(StreamResult s) {
+        final label = '${s.toString()} ${s.url}'.toLowerCase();
+        int score = 0;
+        if (label.contains('hindi') || label.contains('hin') || label.contains('dual') ||
+            label.contains('urdu') || label.contains('bollywood')) {
+          score -= 100;
+        }
+        if (label.contains('.mp4') || label.contains('.mkv')) score -= 40;
+        if (label.contains('1080p') || label.contains('720p')) score -= 25;
+        if (label.contains('.m3u8') || label.contains('.mpd')) score += 200;
+        return score;
+      }
+
+      streams.sort((a, b) => streamScore(a).compareTo(streamScore(b)));
 
       if (isCanceled || !context.mounted) return;
 
       LoadingDialog.close(dialog);
 
       if (streams.isEmpty) {
-        throw Exception('No download sources found across all engines.');
+        throw Exception('No direct MP4/MKV download sources found across all engines.');
       }
 
       // 3. Show Source Picker

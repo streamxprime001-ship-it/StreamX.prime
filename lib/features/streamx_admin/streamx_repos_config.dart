@@ -17,13 +17,23 @@ class StreamXAtoZRepos {
 
   static const RepoList defaultCloudStreamRepos = [
     {
-      'name': 'CSX Mega Repo (Hindi, Urdu & Global)',
+      'name': 'CSX Mega Repo (Hindi, Bollywood & Global)',
       'url': 'https://raw.githubusercontent.com/SaurabhKaperwan/CSX/builds/repo.json',
       'is18Plus': 'false',
     },
     {
-      'name': 'Phisher All-in-One Repo',
+      'name': 'Phisher All-in-One Hindi & Global Repo',
       'url': 'https://raw.githubusercontent.com/phisher98/cloudstream-extensions-phisher/builds/repo.json',
+      'is18Plus': 'false',
+    },
+    {
+      'name': 'CNC Verse Indian & Hindi Dramas',
+      'url': 'https://raw.githubusercontent.com/codeiva4u/Utils-repo/builds/repo.json',
+      'is18Plus': 'false',
+    },
+    {
+      'name': 'LikDev Indian & Hindi Dubbed Repo',
+      'url': 'https://raw.githubusercontent.com/LikDev-256/likdev256-tamil-providers/master/repo.json',
       'is18Plus': 'false',
     },
     {
@@ -34,16 +44,6 @@ class StreamXAtoZRepos {
     {
       'name': 'Rowdycado Movies & Series Repo',
       'url': 'https://raw.githubusercontent.com/Rowdy-Avocado/Rowdycado-Extensions/builds/repo.json',
-      'is18Plus': 'false',
-    },
-    {
-      'name': 'CNC Verse & Indian Dramas',
-      'url': 'https://raw.githubusercontent.com/codeiva4u/Utils-repo/builds/repo.json',
-      'is18Plus': 'false',
-    },
-    {
-      'name': 'LikDev Indian & South Repo',
-      'url': 'https://raw.githubusercontent.com/LikDev-256/likdev256-tamil-providers/master/repo.json',
       'is18Plus': 'false',
     },
     {
