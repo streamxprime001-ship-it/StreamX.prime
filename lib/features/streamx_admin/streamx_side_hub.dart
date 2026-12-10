@@ -160,7 +160,7 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
       (d['chat'] as Map).forEach((_, v) {
         if (v is Map) list.add(DynMap.from(v));
       });
-      list.sort((a, b) => (a['ts'] ?? 0).compareTo(b['ts'] ?? 0));
+      list.sort((a, b) => ((a['ts'] as num?) ?? 0).compareTo((b['ts'] as num?) ?? 0));
     }
     setState(() {
       if ('${d['title'] ?? ''}'.isNotEmpty) _titleCtrl.text = '${d['title']}';
