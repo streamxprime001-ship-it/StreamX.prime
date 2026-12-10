@@ -95,22 +95,15 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
       'Saudi Arabia': 'https://iptv-org.github.io/iptv/countries/sa.m3u',
       'UAE / World': 'https://iptv-org.github.io/iptv/countries/ae.m3u',
       'UK / USA': 'https://iptv-org.github.io/iptv/countries/gb.m3u',
-      'All Countries (7500+)': 'https://iptv-org.github.io/iptv/index.m3u',
     };
     final Set<String> seenUrls = _channels.map((c) => c['url'] ?? '').toSet();
     for (final entry in playlists.entries) {
       try {
-        final r = await Dio().get<String>(entry.value).timeout(const Duration(seconds: 15));
+        final r = await Dio().get<String>(entry.value).timeout(const Duration(seconds: 10));
         final lines = (r.data ?? '').split('\n');
         String? curName;
         int added = 0;
-        int processed = 0;
-        final int maxPerList = entry.key == 'All Countries (7500+)' ? 8000 : 600;
         for (final raw in lines) {
-          processed++;
-          if (processed % 300 == 0) {
-            await Future.delayed(Duration.zero);
-          }
           final line = raw.trim();
           if (line.startsWith('#EXTINF:')) {
             final idx = line.lastIndexOf(',');
@@ -121,7 +114,7 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
               added++;
             }
             curName = null;
-            if (added >= maxPerList) break;
+            if (added >= 120) break;
           }
         }
       } catch (_) {}
@@ -196,16 +189,18 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
   Future<void> _handleFamilyToggle(bool val) async {
     final fb = StreamXFirebaseService.instance;
     if (val) {
-      fb.setFamilyMode(true);
-      fb.unlock18PlusOnHome(false);
-      setState(() => _showInlinePin = false);
+      await fb.setFamilyMode(true);
+      await fb.unlock18PlusOnHome(false);
+      if (mounted) setState(() => _showInlinePin = false);
       _refreshHome();
       return;
     }
-    setState(() {
-      _inlinePinCtrl.clear();
-      _showInlinePin = true;
-    });
+    if (mounted) {
+      setState(() {
+        _inlinePinCtrl.clear();
+        _showInlinePin = true;
+      });
+    }
   }
 
   Future<void> _submitInlinePin() async {
@@ -214,15 +209,15 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
     if (entered.length < 4) return;
     if (!fb.hasCustomFamilyPin) {
       await fb.setCustomFamilyPin(entered);
-      fb.setFamilyMode(false);
-      fb.unlock18PlusOnHome(true);
+      await fb.setFamilyMode(false);
+      await fb.unlock18PlusOnHome(true);
       if (mounted) setState(() => _showInlinePin = false);
       _refreshHome();
       return;
     }
     if (fb.verifyFamilyPin(entered)) {
-      fb.setFamilyMode(false);
-      fb.unlock18PlusOnHome(true);
+      await fb.setFamilyMode(false);
+      await fb.unlock18PlusOnHome(true);
       if (mounted) setState(() => _showInlinePin = false);
       _refreshHome();
     }

@@ -10,7 +10,7 @@ class AppLocalizationsMl extends AppLocalizations {
   AppLocalizationsMl([String locale = 'ml']) : super(locale);
 
   @override
-  String get appTitle => 'StreamX Prime';
+  String get appTitle => 'SkyStream';
 
   @override
   String get languageName => 'മലയാളം';
@@ -2012,7 +2012,7 @@ class AppLocalizationsMl extends AppLocalizations {
   String get cloudStream => 'CloudStream';
 
   @override
-  String get searchTagSkyStream => 'StreamX Prime';
+  String get searchTagSkyStream => 'SkyStream';
 
   @override
   String get searchTagStremio => 'Stremio';

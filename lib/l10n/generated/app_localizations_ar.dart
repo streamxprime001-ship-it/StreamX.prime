@@ -10,7 +10,7 @@ class AppLocalizationsAr extends AppLocalizations {
   AppLocalizationsAr([String locale = 'ar']) : super(locale);
 
   @override
-  String get appTitle => 'StreamX Prime';
+  String get appTitle => 'SkyStream';
 
   @override
   String get languageName => 'العربية';
@@ -2013,7 +2013,7 @@ class AppLocalizationsAr extends AppLocalizations {
   String get cloudStream => 'CloudStream';
 
   @override
-  String get searchTagSkyStream => 'StreamX Prime';
+  String get searchTagSkyStream => 'SkyStream';
 
   @override
   String get searchTagStremio => 'Stremio';
@@ -2446,7 +2446,7 @@ class AppLocalizationsArApc extends AppLocalizationsAr {
   AppLocalizationsArApc() : super('ar_apc');
 
   @override
-  String get appTitle => 'StreamX Prime';
+  String get appTitle => 'SkyStream';
 
   @override
   String get languageName => 'العربية (الشامية)';

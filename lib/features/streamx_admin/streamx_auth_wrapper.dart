@@ -23,7 +23,7 @@ class StreamXAuthWrapper extends ConsumerStatefulWidget {
 
 class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
   bool _checking = true, _unlocked = false, _setup = false, _adminTab = false, _showDash = false, _busy = false;
-  String _status = 'login', _deviceId = '', _step = 'Preparing StreamX Prime...';
+  String _status = 'login', _statusDetail = '', _deviceId = '', _step = 'Preparing StreamX Prime...';
   double _progress = 0.0;
 
   // Live App Update state
@@ -71,6 +71,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
         _checking = false;
         _deviceId = '${res['deviceId'] ?? ''}';
         _status = res['needsLogin'] == true ? 'login' : '${res['status'] ?? 'pending'}';
+        _statusDetail = '${res['message'] ?? ''}';
       });
     }
   }
@@ -213,6 +214,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       }
     } catch (_) {}
 
+      csCtrl.flushPublish();
     // Engine 3: Nuvio Scrapers
     if (mounted) {
       setState(() {
@@ -637,7 +639,53 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
                 ),
                 const SizedBox(height: 16),
                 // Payment & WhatsApp Screenshot Card (Rs. 150 Fee)
+                if (_status == 'device_locked' || _status == 'non-active' || _status == 'invalid_credentials') ...[
                 Container(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.all(14),
+                  decoration: BoxDecoration(
+                    color: const Color(0xFF2A1014),
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(color: Colors.redAccent, width: 1.3),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        _status == 'device_locked'
+                            ? 'Device Authorization Required'
+                            : (_status == 'non-active'
+                                ? 'Account Deactivated (NON-ACTIVE)'
+                                : 'Login Failed'),
+                        style: const TextStyle(
+                          color: Colors.redAccent,
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        _statusDetail.isNotEmpty
+                            ? _statusDetail
+                            : (_status == 'device_locked'
+                                ? 'This account is registered on another phone. Ask Admin to press RESET DEVICE, then tap Refresh.'
+                                : 'Your account is currently NON-ACTIVE. Contact Admin for activation.'),
+                        style: const TextStyle(color: Colors.white, fontSize: 13, height: 1.4),
+                      ),
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        onPressed: () => setState(() => _status = 'login'),
+                        icon: const Icon(Icons.switch_account, size: 18, color: Colors.white),
+                        label: const Text(
+                          'Re-Enter Email / Switch Account',
+                          style: TextStyle(color: Colors.white),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+              Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
                     color: const Color(0xFF111111),

@@ -25,6 +25,29 @@ part 'cloudstream_repository.g.dart';
 /// A screen the engine opened by itself, for a window the person waits on, with its extension's name.
 typedef WaitingScreen = ({ExtensionUiSession session, String name});
 
+class CsArchiveValidator {
+  static Future<void> validatePartFile(File part) async {
+    if (!await part.exists()) {
+      throw const FormatException('Plugin download failed: file not created.');
+    }
+    final fileLen = await part.length();
+    if (fileLen < 256) {
+      await part.delete();
+      throw FormatException('Plugin download incomplete ($fileLen bytes).');
+    }
+    final headerBytes = await part.openRead(0, 4).fold<List<int>>([], (a, b) => a..addAll(b));
+    final isZipArchive = headerBytes.length >= 4 &&
+        headerBytes[0] == 0x50 &&
+        headerBytes[1] == 0x4B &&
+        headerBytes[2] == 0x03 &&
+        headerBytes[3] == 0x04;
+    if (!isZipArchive) {
+      await part.delete();
+      throw const FormatException('Invalid plugin archive (corrupt or HTML error page).');
+    }
+  }
+}
+
 class CloudStreamState {
   const CloudStreamState({
     this.enabled = true,
@@ -139,6 +162,8 @@ class CloudStreamRepository extends _$CloudStreamRepository {
   /// The providers last published, reused while their plugin is unchanged: a new instance for the
   /// active provider would make Home load again.
   final Map<String, CloudStreamProvider> _providers = {};
+  final Map<String, String> installErrors = {};
+  void flushPublish() => _publish();
 
   /// The loads that learn which plugins have a settings screen; one at a time.
   Future<void>? _learning;
@@ -543,7 +568,7 @@ class CloudStreamRepository extends _$CloudStreamRepository {
   ///
   /// A utility plugin (see [_isUtility]) does its work once it has loaded: the repositories
   /// MegaRepo's adds join the list as they arrive, and are announced through [watchNews].
-  Future<CsInstalledPlugin> install(CsPluginInfo plugin) async {
+  Future<CsInstalledPlugin> install(CsPluginInfo plugin, {bool deferPublish = false}) async {
     await _loaded;
     // Switched off, nothing loads, and an install would be left failed to load.
     if (!state.enabled) throw const CloudStreamSwitchedOff();
@@ -584,6 +609,9 @@ class CloudStreamRepository extends _$CloudStreamRepository {
         installed,
       ]);
       return installed;
+    } catch (err) {
+      installErrors[key] = errorMessage(err);
+      rethrow;
     } finally {
       _setBusy(key, false);
     }

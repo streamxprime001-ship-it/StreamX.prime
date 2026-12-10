@@ -78,7 +78,7 @@ class HomeData extends _$HomeData {
         final isAdult = n.contains('18+') || n.contains('adult') || n.contains('xxx') || n.contains('porn') || n.contains('gizli') || n.contains('dirty');
         return show18 ? isAdult : !isAdult;
       }).toList();
-      final ordered = filtered.isNotEmpty ? filtered : rawList;
+      final ordered = show18 ? (filtered.isNotEmpty ? filtered : <SkyStreamProvider>[]) : filtered;
       if (activeProvider == null && ordered.length > 1) {
         ordered.sort((a, b) {
           final aFirst = a.name.toLowerCase().contains('allmovieland') ? 0 : 1;
@@ -110,7 +110,7 @@ class HomeData extends _$HomeData {
         } catch (_) {}
       }
       if (ordered.length > 1) {
-        final extra = ordered.skip(1).toList();
+        final extra = ordered.skip(1).take(11).toList();
         for (int i = 0; i < extra.length; i += 3) {
           if (!_isCurrent(token)) return;
           final slice = extra.skip(i).take(3).toList();

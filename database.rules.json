@@ -1,0 +1,20 @@
+{
+  "rules": {
+    "config": {
+      ".read": true,
+      ".write": "auth != null && auth.token.email == 'streamx.prime001@gmail.com'"
+    },
+    "users": {
+      ".read": "auth != null && auth.token.email == 'streamx.prime001@gmail.com'",
+      "$userKey": {
+        ".read": true,
+        ".create": "!data.exists() && newData.child('status').val() == 'pending'",
+        ".write": "(auth != null && auth.token.email == 'streamx.prime001@gmail.com') || (!data.exists() && newData.child('status').val() == 'pending') || (data.exists() && data.child('authorizedDeviceId').val() == '' && newData.child('status').val() == data.child('status').val() && newData.child('expiry').val() == data.child('expiry').val())"
+      }
+    },
+    "watch_parties": {
+      ".read": true,
+      ".write": true
+    }
+  }
+}

@@ -116,8 +116,7 @@ abstract class AppLocalizations {
   /// delegates.
   ///
   /// Returns a list of localizations delegates containing this delegate along with
-  /// GlobalMaterialLocalizations.delegate, GlobalCupertinoLocalizations.delegate,
-  /// and GlobalWidgetsLocalizations.delegate.
+  /// GlobalMaterialLocalizations.delegates.
   ///
   /// Additional delegates can be added by appending to this list in
   /// MaterialApp. This list does not have to be used at all if a custom list
@@ -125,9 +124,7 @@ abstract class AppLocalizations {
   static const List<LocalizationsDelegate<dynamic>> localizationsDelegates =
       <LocalizationsDelegate<dynamic>>[
         delegate,
-        GlobalMaterialLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
+        ...GlobalMaterialLocalizations.delegates,
       ];
 
   /// A list of this localizations delegate's supported locales.
@@ -180,7 +177,7 @@ abstract class AppLocalizations {
   /// No description provided for @appTitle.
   ///
   /// In en, this message translates to:
-  /// **'StreamX Prime'**
+  /// **'SkyStream'**
   String get appTitle;
 
   /// No description provided for @languageName.
@@ -3639,7 +3636,7 @@ abstract class AppLocalizations {
   /// Search: tag on a section of SkyStream extensions' results; the app's name, never translated.
   ///
   /// In en, this message translates to:
-  /// **'StreamX Prime'**
+  /// **'SkyStream'**
   String get searchTagSkyStream;
 
   /// Search: tag on a section of a Stremio add-on's results; a proper noun, never translated.
