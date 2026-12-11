@@ -73,12 +73,33 @@ class HomeData extends _$HomeData {
         }
       }
       final show18 = StreamXFirebaseService.instance.show18PlusOnHome;
-      final filtered = rawList.where((p) {
-        final n = p.name.toLowerCase();
-        final isAdult = n.contains('18+') || n.contains('adult') || n.contains('xxx') || n.contains('porn') || n.contains('gizli') || n.contains('dirty');
-        return show18 ? isAdult : !isAdult;
-      }).toList();
-      final ordered = show18 ? (filtered.isNotEmpty ? filtered : <SkyStreamProvider>[]) : filtered;
+    bool isAdultText(String raw) {
+      final t = raw.toLowerCase();
+      const bad = [
+        '18+', 'adult', 'xxx', 'porn', 'hentai', 'hanime', 'ecchi', 'erotic',
+        'nsfw', 'jav', 'ahegao', 'anal', 'bdsm', 'boob', 'breast', 'blowjob',
+        'blow job', 'bondage', 'yuri', 'yaoi', 'creampie', 'incest', 'tentacle',
+        'furry', 'milf', 'mylf', 'lesbian', 'ebony', 'interracial', 'pissing',
+        'riding', 'bbw', 'big ass', 'uncensored', 'fetish', 'nude', 'gizli', 'dirty',
+      ];
+      return bad.any(t.contains);
+    }
+    bool isAnimeName(String raw) {
+      final t = raw.toLowerCase();
+      const keys = ['anime', 'ani', 'manga', 'crunchy', 'gogo', 'zoro', 'hianime', 'otaku', 'donghua'];
+      return keys.any(t.contains);
+    }
+    final filtered = rawList.where((p) {
+      final isAdult = isAdultText(p.name);
+      return show18 ? isAdult : !isAdult;
+    }).toList();
+    List<SkyStreamProvider> ordered;
+    if (show18) {
+      ordered = filtered;
+    } else {
+      final nonAnime = filtered.where((p) => !isAnimeName(p.name)).toList();
+      final animeOnly = filtered.where((p) => isAnimeName(p.name)).toList();
+      ordered = [...nonAnime, ...animeOnly.take(2)];
       if (activeProvider == null && ordered.length > 1) {
         ordered.sort((a, b) {
           final aFirst = a.name.toLowerCase().contains('allmovieland') ? 0 : 1;
@@ -86,9 +107,11 @@ class HomeData extends _$HomeData {
           return aFirst.compareTo(bFirst);
         });
       }
-      final cat = StreamXFirebaseService.instance.selectedHomeCategory;
-      bool matchesCat(String key, List<MultimediaItem> items) {
-        if (cat == 'All' || show18) return true;
+    }
+    final cat = StreamXFirebaseService.instance.selectedHomeCategory;
+    bool matchesCat(String key, List<MultimediaItem> items) {
+      if (!show18 && isAdultText(key)) return false;
+      if (cat == 'All' || show18) return true;
         final k = key.toLowerCase();
         if (cat == 'Anime') return k.contains('anime') || k.contains('donghua') || k.contains('cartoon') || k.contains('ani');
         if (cat == 'Movies') return k.contains('movie') || k.contains('bollywood') || k.contains('hollywood') || k.contains('film') || k.contains('trending');
@@ -127,15 +150,19 @@ class HomeData extends _$HomeData {
           if (!_isCurrent(token)) return;
           bool changed = false;
           for (final entry in batch) {
-            entry.value.forEach((k, v) {
-              if (v.isNotEmpty && matchesCat(k, v)) {
-                final key = merged.containsKey(k) ? '${entry.key} • $k' : k;
-                merged[key] = v;
-                changed = true;
-              }
-            });
-          }
-          if (changed && merged.isNotEmpty) {
+          int addedForProv = 0;
+          final limitAnime = !show18 && isAnimeName(entry.key);
+          entry.value.forEach((k, v) {
+            if (limitAnime && addedForProv >= 2) return;
+            if (v.isNotEmpty && matchesCat(k, v)) {
+              final key = merged.containsKey(k) ? '${entry.key} • $k' : k;
+              merged[key] = v;
+              changed = true;
+              addedForProv++;
+            }
+          });
+        }
+        if (changed && merged.isNotEmpty) {
             state = HomeSuccess(Map<String, List<MultimediaItem>>.from(merged));
           }
         }
