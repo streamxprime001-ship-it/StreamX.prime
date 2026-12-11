@@ -1,4 +1,7 @@
 // ignore_for_file: deprecated_member_use, use_build_context_synchronously, unused_import
+import 'dart:io';
+import 'package:path_provider/path_provider.dart';
+import 'streamx_setup_manager.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -27,7 +30,10 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
   double _progress = 0.0;
 
   // Live App Update state
+  static const MethodChannel _installerChannel =
+      MethodChannel('dev.akash.skystream/app_installer');
   bool _updateAvailable = false;
+  String _updateStatusText = '';
   bool _downloadingUpdate = false;
   double _updateProgress = 0.0;
   String _currentVersion = '1.0.0';
@@ -53,7 +59,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
     _passCtrl.text = prefs.getString('streamx_user_pass') ?? '';
 
     final res = await StreamXFirebaseService.instance.registerOrCheckUser();
-    final done = prefs.getBool('streamx_setup_v13_all_repos_done') ?? false;
+    final done = prefs.getBool('streamx_setup_v14_verified_done') ?? false;
     await _checkForAppUpdate();
 
     if (!mounted) return;
@@ -88,202 +94,148 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
     } catch (_) {}
   }
 
+  String _normalizeApkDownloadUrl(String raw) {
+    final u = raw.trim();
+    final m1 = RegExp(r'drive\.google\.com/file/d/([a-zA-Z0-9_-]+)').firstMatch(u);
+    if (m1 != null) {
+      return 'https://drive.google.com/uc?export=download&id=${m1.group(1)}';
+    }
+    final m2 = RegExp(r'drive\.google\.com/open\?id=([a-zA-Z0-9_-]+)').firstMatch(u);
+    if (m2 != null) {
+      return 'https://drive.google.com/uc?export=download&id=${m2.group(1)}';
+    }
+    return u;
+  }
+
   Future<void> _downloadAndInstallUpdate() async {
-    final url = StreamXFirebaseService.instance.updateApkUrl;
-    if (!url.startsWith('http') || _downloadingUpdate) return;
+    final rawUrl = StreamXFirebaseService.instance.updateApkUrl;
+    if (!rawUrl.startsWith('http') || _downloadingUpdate) return;
+    final url = _normalizeApkDownloadUrl(rawUrl);
+
     setState(() {
       _downloadingUpdate = true;
-      _updateProgress = 0.05;
+      _updateProgress = 0.02;
+      _updateStatusText = 'Downloading update APK...';
     });
+
     try {
-      await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      final dir = await getTemporaryDirectory();
+      final apkPath = '${dir.path}/streamx_prime_update.apk';
+      final apkFile = File(apkPath);
+      if (await apkFile.exists()) {
+        await apkFile.delete();
+      }
+
+      await Dio().download(
+        url,
+        apkPath,
+        options: Options(
+          followRedirects: true,
+          maxRedirects: 8,
+          receiveTimeout: const Duration(minutes: 6),
+        ),
+        onReceiveProgress: (received, total) {
+          if (!mounted) return;
+          if (total > 0) {
+            setState(() {
+              _updateProgress = (received / total).clamp(0.02, 0.96);
+              final mbDone = (received / (1024 * 1024)).toStringAsFixed(1);
+              final mbTotal = (total / (1024 * 1024)).toStringAsFixed(1);
+              _updateStatusText = 'Downloading APK: $mbDone / $mbTotal MB';
+            });
+          }
+        },
+      );
+
+      if (!await apkFile.exists()) {
+        throw Exception('APK file was not saved on device.');
+      }
+      final fileSize = await apkFile.length();
+      if (fileSize < 1024 * 1024) {
+        await apkFile.delete();
+        throw Exception('Downloaded file is invalid or incomplete. Please check APK link.');
+      }
+      final header = await apkFile
+          .openRead(0, 4)
+          .fold<List<int>>(<int>[], (acc, chunk) => acc..addAll(chunk));
+      final isValidZipApk = header.length >= 4 &&
+          header[0] == 0x50 &&
+          header[1] == 0x4B &&
+          header[2] == 0x03 &&
+          header[3] == 0x04;
+      if (!isValidZipApk) {
+        await apkFile.delete();
+        throw Exception('Downloaded file is not a valid APK package.');
+      }
+
       if (mounted) {
         setState(() {
-          _downloadingUpdate = false;
-          _updateAvailable = false;
+          _updateProgress = 1.0;
+          _updateStatusText = 'Opening Android Package Installer...';
         });
+      }
+
+      final installRes = await _installerChannel.invokeMethod<String>(
+        'installApk',
+        {'filePath': apkPath},
+      );
+
+      if (!mounted) return;
+      setState(() {
+        _downloadingUpdate = false;
+        _updateStatusText = '';
+      });
+
+      if (installRes == 'PERMISSION_REQUIRED') {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text(
+              'Please allow "Install unknown apps" for StreamX Prime, then tap Update Now again.',
+            ),
+            duration: Duration(seconds: 6),
+          ),
+        );
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _downloadingUpdate = false);
+        setState(() {
+          _downloadingUpdate = false;
+          _updateStatusText = '';
+        });
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Update download error: $e')),
+          SnackBar(
+            content: Text('Update error: $e'),
+            duration: const Duration(seconds: 6),
+          ),
         );
       }
     }
   }
 
-        // A-to-Z All 4 Engines Auto-Installation (Live Master Index + Kids + 18+ VIP + Nuvio + Stremio)
-  Future<void> _runSetup({bool force = false}) async {
-    final prefs = await SharedPreferences.getInstance();
-    if (!force && (prefs.getBool('streamx_setup_v13_all_repos_done') ?? false)) return;
-
+  Future<void> _runSetup({
+    bool force = false,
+    bool retryFailedOnly = false,
+  }) async {
     if (mounted) {
       setState(() {
         _setup = true;
-        _progress = 0.05;
-        _step = '1/4 Syncing SkyStream Providers...';
       });
     }
-
-    // Engine 1: SkyStream
-    try {
-      final skyCtrl = ref.read(extensionsControllerProvider.notifier);
-      await skyCtrl.ensureInitialized().timeout(const Duration(seconds: 15));
-      for (final repoUrl in StreamXAtoZRepos.defaultSkyStreamRepos) {
-        try {
-          await skyCtrl.addRepository(repoUrl).timeout(const Duration(seconds: 25));
-        } catch (_) {}
-      }
-      await Future.delayed(const Duration(seconds: 3));
-      final st = ref.read(extensionsControllerProvider);
-      final skyPlugins = st.availablePlugins.values.expand((e) => e).toList();
-      if (skyPlugins.isNotEmpty) {
-        await skyCtrl.installPlugins(skyPlugins).timeout(const Duration(seconds: 45));
-      }
-    } catch (_) {}
-
-    // Engine 2: CloudStream (Curated + Live 40-Repo Master Index + Kids + 18+ VIP)
-    if (mounted) {
-      setState(() {
-        _progress = 0.22;
-        _step = '2/4 Fetching All CloudStream, Kids & 18+ Repositories...';
-      });
-    }
-    try {
-      final csCtrl = ref.read(cloudStreamRepositoryProvider.notifier);
-      final csRepos = await StreamXAtoZRepos.getAllCloudStreamRepos(include18: true);
-      final Set<String> repoUrls = {
-        for (final r in csRepos) r['url']!,
-      };
-
-      // Also pull live repo URLs from official master repos-db.json
-      try {
-        final res = await Dio()
-            .get<dynamic>(StreamXAtoZRepos.cloudStreamMasterIndex)
-            .timeout(const Duration(seconds: 12));
-        if (res.data is List) {
-          for (final entry in (res.data as List)) {
-            if (entry is Map && entry['url'] is String) {
-              repoUrls.add(entry['url'] as String);
-            }
-          }
-        }
-      } catch (_) {}
-
-      final urlList = repoUrls.toList();
-      for (int i = 0; i < urlList.length; i += 6) {
-        final batch = urlList.skip(i).take(6).toList();
-        await Future.wait(batch.map((u) async {
-          try {
-            await csCtrl.addRepository(u).timeout(const Duration(seconds: 20));
-          } catch (_) {}
-        }));
-      }
-
-      for (int waitSec = 0; waitSec < 36; waitSec++) {
-        await Future.delayed(const Duration(seconds: 1));
-        final cur = ref.read(cloudStreamRepositoryProvider).repositories;
-        final totalFound = cur.fold<int>(0, (sum, repo) => sum + repo.plugins.length);
-        if (mounted) {
-          setState(() {
-            _step = '2/4 Loaded ${cur.length} repos ($totalFound plugins & 18+ VIP)...';
-          });
-        }
-        if (cur.length >= urlList.length - 2 && waitSec >= 18) break;
-      }
-
-      final csState = ref.read(cloudStreamRepositoryProvider);
-      final installedIds = csState.installed
-          .map((e) => '${e.info.repositoryUrl}|${e.info.internalName}')
-          .toSet();
-      final allCsPlugins = csState.repositories
-          .expand((repo) => repo.plugins)
-          .where((p) => !installedIds.contains('${p.repositoryUrl}|${p.internalName}'))
-          .toList();
-      int doneCount = 0;
-      for (int i = 0; i < allCsPlugins.length; i += 5) {
-        final chunk = allCsPlugins.skip(i).take(5).toList();
-        await Future.wait(chunk.map((plugin) async {
-          try {
-            await csCtrl.install(plugin, deferPublish: true).timeout(const Duration(seconds: 35));
-          } catch (_) {
-            try {
-              await csCtrl.install(plugin, deferPublish: true).timeout(const Duration(seconds: 35));
-            } catch (_) {}
-          }
-        }));
-        doneCount += chunk.length;
-        await Future.delayed(const Duration(milliseconds: 60));
-        if (mounted && allCsPlugins.isNotEmpty) {
-          setState(() {
-            _progress = 0.25 + (0.45 * (doneCount / allCsPlugins.length));
-            _step = '2/4 Installed $doneCount / ${allCsPlugins.length} CloudStream, Kids & 18+ plugins';
-          });
-        }
-      }
-    } catch (_) {}
-
-      ref.read(cloudStreamRepositoryProvider.notifier).flushPublish();
-    // Engine 3: Nuvio Scrapers
-    if (mounted) {
-      setState(() {
-        _progress = 0.75;
-        _step = '3/4 Syncing All Nuvio Scrapers...';
-      });
-    }
-    try {
-      await Future.delayed(const Duration(seconds: 2));
-      final nuvioCtrl = ref.read(nuvioRepositoryProvider.notifier);
-      for (final nUrl in StreamXAtoZRepos.defaultNuvioRepos) {
-        try {
-          final nRepo = await nuvioCtrl.addRepository(nUrl).timeout(const Duration(seconds: 25));
-          await nuvioCtrl.prefetchCode(nRepo).timeout(const Duration(seconds: 25));
-        } catch (_) {}
-      }
-    } catch (_) {}
-
-    // Engine 4: Stremio Add-ons (Normal + Kids + 18+ VIP)
-    if (mounted) {
-      setState(() {
-        _progress = 0.88;
-        _step = '4/4 Installing Stremio, Kids & 18+ Add-ons...';
-      });
-    }
-    try {
-      final stremioCtrl = ref.read(addonRepositoryProvider.notifier);
-      try {
-        await stremioCtrl.autoUpdate().timeout(const Duration(seconds: 10));
-      } catch (_) {}
-      final allAddons = [
-        ...StreamXAtoZRepos.defaultStremioAddons,
-        ...StreamXAtoZRepos.adultStremioAddons,
-      ];
-      for (int i = 0; i < allAddons.length; i += 3) {
-        final sBatch = allAddons.skip(i).take(3).toList();
-        await Future.wait(sBatch.map((aUrl) async {
-          try {
-            await stremioCtrl.install(aUrl).timeout(const Duration(seconds: 45));
-          } catch (_) {
-            try {
-              await stremioCtrl.install(aUrl).timeout(const Duration(seconds: 45));
-            } catch (_) {}
-          }
-        }));
-      }
-    } catch (_) {}
-
-    await prefs.setBool('streamx_setup_v13_all_repos_done', true);
-    try {
-      ref.invalidate(homeDataProvider);
-    } catch (_) {}
-
+    await StreamXSetupManager.instance.runFullOrResume(
+      ref: ref,
+      force: force,
+      retryFailedOnly: retryFailedOnly,
+    );
     if (!mounted) return;
-    setState(() {
-      _progress = 1.0;
-      _step = 'All 4 Engines, Kids, 18+ & Live TV Ready!';
-      _setup = false;
-    });
+    final snap = StreamXSetupManager.instance.state.value;
+    if (snap.allVerifiedComplete) {
+      await Future.delayed(const Duration(milliseconds: 900));
+      if (mounted) {
+        setState(() {
+          _setup = false;
+        });
+      }
+    }
   }
 
   Future<void> _loginCustomer() async {
@@ -300,7 +252,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       passInput: _passCtrl.text,
     );
     final prefs = await SharedPreferences.getInstance();
-    final done = prefs.getBool('streamx_setup_v13_all_repos_done') ?? false;
+    final done = prefs.getBool('streamx_setup_v14_verified_done') ?? false;
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -323,7 +275,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       _aPassCtrl.text,
     );
     final prefs = await SharedPreferences.getInstance();
-    final done = prefs.getBool('streamx_setup_v13_all_repos_done') ?? false;
+    final done = prefs.getBool('streamx_setup_v14_verified_done') ?? false;
     if (!mounted) return;
     setState(() => _busy = false);
     if (ok) {
@@ -399,44 +351,241 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       return Scaffold(
         backgroundColor: const Color(0xFF000000),
         body: SafeArea(
-          child: Padding(
-            padding: const EdgeInsets.all(24),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                _logo(105),
-                const SizedBox(height: 20),
-                const Text(
-                  'STREAMX PRIME',
-                  style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 1.4),
+          child: ValueListenableBuilder<StreamXSetupSnapshot>(
+            valueListenable: StreamXSetupManager.instance.state,
+            builder: (context, snap, _) {
+              final engineOrder = ['SkyStream', 'CloudStream', 'Nuvio', 'Stremio'];
+              String activeItem = snap.activeBanner;
+              for (final name in engineOrder) {
+                final m = snap.engines[name];
+                if (m != null && m.phase == EngineRunPhase.installing && m.currentItem.isNotEmpty) {
+                  activeItem = '$name: ${m.currentItem}';
+                  break;
+                }
+              }
+
+              Color phaseColor(EngineRunPhase p, int failed) => switch (p) {
+                    EngineRunPhase.completed => const Color(0xFF00E676),
+                    EngineRunPhase.installing => const Color(0xFF00E5FF),
+                    EngineRunPhase.partial => failed > 0 ? Colors.orangeAccent : const Color(0xFF00E676),
+                    EngineRunPhase.pending => Colors.white54,
+                  };
+
+              return SingleChildScrollView(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(child: _logo(84)),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'STREAMX PRIME',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 24,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: 1.4,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      snap.activeBanner,
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        color: Color(0xFFFFFF00),
+                        fontSize: 13,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        const Text(
+                          'Overall Verified Progress',
+                          style: TextStyle(color: Colors.white70, fontSize: 12),
+                        ),
+                        Text(
+                          '${(snap.progress * 100).round()}%',
+                          style: const TextStyle(
+                            color: Color(0xFF00E5FF),
+                            fontSize: 13,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(8),
+                      child: LinearProgressIndicator(
+                        value: snap.isRunning && snap.totalDiscovered == 0 ? null : snap.progress,
+                        minHeight: 11,
+                        backgroundColor: Colors.white12,
+                        color: const Color(0xFF00E5FF),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF0F172A),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: Column(
+                        children: engineOrder.map((name) {
+                          final m = snap.engines[name] ?? EngineSetupMetrics(engineName: name);
+                          final col = phaseColor(m.phase, m.failed);
+                          return Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 6),
+                            child: Row(
+                              children: [
+                                Icon(
+                                  m.phase == EngineRunPhase.completed
+                                      ? Icons.check_circle_rounded
+                                      : m.phase == EngineRunPhase.installing
+                                          ? Icons.sync_rounded
+                                          : m.phase == EngineRunPhase.partial
+                                              ? Icons.warning_amber_rounded
+                                              : Icons.schedule_rounded,
+                                  color: col,
+                                  size: 20,
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '$name: ${m.statusLabel}',
+                                        style: TextStyle(
+                                          color: col,
+                                          fontSize: 13,
+                                          fontWeight: FontWeight.w700,
+                                        ),
+                                      ),
+                                      if (m.currentItem.isNotEmpty)
+                                        Text(
+                                          m.currentItem,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            color: Colors.white60,
+                                            fontSize: 11,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                                Text(
+                                  '${m.installed}/${m.discovered}',
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          );
+                        }).toList(),
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFF111827),
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: Colors.white12),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Total plugins discovered: ${snap.totalDiscovered}',
+                            style: const TextStyle(color: Colors.white, fontSize: 12),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Successfully installed: ${snap.totalInstalled}',
+                            style: const TextStyle(
+                              color: Color(0xFF00E676),
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Currently installing: $activeItem',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(color: Color(0xFF00E5FF), fontSize: 12),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Failed installations: ${snap.totalFailed}',
+                            style: TextStyle(
+                              color: snap.totalFailed > 0 ? Colors.orangeAccent : Colors.white70,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Remaining installations: ${snap.totalRemaining}',
+                            style: const TextStyle(color: Colors.white70, fontSize: 12),
+                          ),
+                          if (snap.totalUnavailable > 0) ...[
+                            const SizedBox(height: 4),
+                            Text(
+                              'Unavailable repositories: ${snap.totalUnavailable}',
+                              style: const TextStyle(color: Colors.white54, fontSize: 11),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (!snap.isRunning && snap.isFinished && !snap.allVerifiedComplete) ...[
+                      const SizedBox(height: 16),
+                      if (snap.totalFailed > 0)
+                        ElevatedButton.icon(
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: const Color(0xFFFFFF00),
+                            foregroundColor: Colors.black,
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                          ),
+                          onPressed: () => _runSetup(retryFailedOnly: true),
+                          icon: const Icon(Icons.refresh_rounded),
+                          label: Text(
+                            'Retry Failed Installations (${snap.totalFailed})',
+                            style: const TextStyle(fontWeight: FontWeight.w900),
+                          ),
+                        ),
+                      const SizedBox(height: 8),
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: Colors.white,
+                          side: const BorderSide(color: Colors.white38),
+                          padding: const EdgeInsets.symmetric(vertical: 11),
+                        ),
+                        onPressed: () async {
+                          await StreamXSetupManager.instance.markSkippedOrAccepted();
+                          if (mounted) {
+                            setState(() {
+                              _setup = false;
+                            });
+                          }
+                        },
+                        child: const Text('Continue to StreamX Prime'),
+                      ),
+                    ],
+                  ],
                 ),
-                const SizedBox(height: 10),
-                const Text(
-                  'A-to-Z 4-Engine Auto Setup (One-Time Only)',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Color(0xFFFFFC00), fontSize: 16, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 8),
-                const Text(
-                  'SkyStream • CloudStream • Nuvio • Stremio plugins are being saved permanently (Zero Reset).',
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: Colors.white70, fontSize: 13),
-                ),
-                const SizedBox(height: 26),
-                LinearProgressIndicator(
-                  value: _progress > 0 ? _progress : null,
-                  minHeight: 12,
-                  backgroundColor: Colors.white12,
-                  color: const Color(0xFF00E5FF),
-                ),
-                const SizedBox(height: 14),
-                Text(
-                  _step,
-                  textAlign: TextAlign.center,
-                  style: const TextStyle(color: Color(0xFF00E5FF), fontSize: 14, fontWeight: FontWeight.w600),
-                ),
-              ],
-            ),
+              );
+            },
           ),
         ),
       );
@@ -498,6 +647,13 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
                       if (_downloadingUpdate) ...[
                         const SizedBox(height: 8),
                         LinearProgressIndicator(value: _updateProgress, color: const Color(0xFF00E5FF)),
+                if (_updateStatusText.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    _updateStatusText,
+                    style: const TextStyle(color: Color(0xFF00E5FF), fontSize: 11, fontWeight: FontWeight.w600),
+                  ),
+                ],
                       ],
                     ],
                   ),
