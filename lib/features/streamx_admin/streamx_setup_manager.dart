@@ -347,7 +347,7 @@ class StreamXSetupManager {
               final repo = await csCtrl
                   .addRepository(u)
                   .timeout(const Duration(seconds: 25));
-              if (repo.plugins.isEmpty || repo.lastError != null) {
+              if (repo.plugins.isEmpty || repo.error != null) {
                 await csCtrl
                     .refreshRepository(u)
                     .timeout(const Duration(seconds: 25));
