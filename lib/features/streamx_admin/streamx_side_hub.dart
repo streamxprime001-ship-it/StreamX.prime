@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'streamx_firebase_service.dart';
 // ignore_for_file: deprecated_member_use, use_build_context_synchronously, unused_import
 import 'package:dio/dio.dart';
@@ -30,6 +31,10 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
   String _cat = 'All', _q = '';
   VlcPlayerController? _vlc;
   StrMap? _active;
+  String _tvStatus = 'idle'; // idle | loading | playing | error
+  String _tvErrorReason = '';
+  Timer? _tvTimeoutTimer;
+  VoidCallback? _tvListener;
   final _roomCtrl = TextEditingController(text: 'SX786');
   final _chatCtrl = TextEditingController();
   final _titleCtrl = TextEditingController(text: 'StreamX Prime Cinema');
@@ -62,6 +67,10 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
 
   @override
   void dispose() {
+    _tvTimeoutTimer?.cancel();
+    if (_vlc != null && _tvListener != null) {
+      _vlc!.removeListener(_tvListener!);
+    }
     WidgetsBinding.instance.removeObserver(this);
     _vlc?.dispose();
     super.dispose();
@@ -122,15 +131,92 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
     if (mounted) setState(() {});
   }
 
+  String _classifyTvError(String rawUrl, VlcPlayerValue v) {
+    final u = rawUrl.toLowerCase();
+    if (!u.startsWith('http://') && !u.startsWith('https://')) {
+      return 'Unsupported stream';
+    }
+    if (u.endsWith('.html') || u.endsWith('.php')) {
+      return 'Unsupported stream';
+    }
+    if (v.hasError) {
+      return 'Channel unavailable';
+    }
+    return 'Network error';
+  }
+
   Future<void> _play(StrMap ch) async {
     final old = _vlc;
+    final oldListener = _tvListener;
+    _tvTimeoutTimer?.cancel();
+    if (old != null && oldListener != null) {
+      old.removeListener(oldListener);
+    }
+
+    final rawUrl = (ch['url'] ?? '').trim();
+    final uri = Uri.tryParse(rawUrl);
+    if (uri == null || (!uri.isScheme('http') && !uri.isScheme('https'))) {
+      setState(() {
+        _active = ch;
+        _vlc = null;
+        _tvStatus = 'error';
+        _tvErrorReason = 'Unsupported stream';
+      });
+      old?.dispose();
+      return;
+    }
+
     final ctrl = VlcPlayerController(
-      mediaSource: VlcMediaSource(uri: Uri.parse(ch['url']!), isLive: true),
+      mediaSource: VlcMediaSource(uri: uri, isLive: true),
       autoPlay: true,
     );
+
+    void listener() {
+      if (!mounted || _vlc != ctrl) return;
+      final v = ctrl.value;
+      if (v.isPlaying && !v.hasError) {
+        _tvTimeoutTimer?.cancel();
+        if (_tvStatus != 'playing') {
+          setState(() {
+            _tvStatus = 'playing';
+            _tvErrorReason = '';
+          });
+        }
+      } else if (v.hasError) {
+        _tvTimeoutTimer?.cancel();
+        if (_tvStatus != 'error') {
+          setState(() {
+            _tvStatus = 'error';
+            _tvErrorReason = _classifyTvError(rawUrl, v);
+          });
+        }
+      } else if (v.isEnded && _tvStatus == 'loading') {
+        _tvTimeoutTimer?.cancel();
+        setState(() {
+          _tvStatus = 'error';
+          _tvErrorReason = 'Channel unavailable';
+        });
+      }
+    }
+
+    _tvListener = listener;
+    ctrl.addListener(listener);
+
+    _tvTimeoutTimer = Timer(const Duration(seconds: 16), () {
+      if (!mounted || _vlc != ctrl) return;
+      if (_tvStatus != 'playing') {
+        setState(() {
+          _tvStatus = 'error';
+          _tvErrorReason = 'Connection timeout';
+        });
+      }
+    });
+
     setState(() {
       _active = ch;
       _vlc = ctrl;
+      _tvStatus = 'loading';
+      _tvErrorReason = '';
     });
     old?.dispose();
   }
@@ -496,37 +582,147 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
                           ],
                         ),
                       ),
-                      if (_vlc != null && _active != null)
-                        Container(
-                          height: _full ? MediaQuery.of(context).size.height * 0.72 : 210,
-                          color: Colors.black,
-                          child: Stack(
-                            children: [
-                              Positioned.fill(
-                      child: VlcPlayer(
-                        key: ValueKey(_vlc),
-                        controller: _vlc!,
-                        fit: VlcVideoFit.contain,
+                      if (_active != null)
+              Container(
+                height: _full ? MediaQuery.of(context).size.height * 0.72 : 225,
+                color: Colors.black,
+                child: Stack(
+                  children: [
+                    if (_vlc != null)
+                      Positioned.fill(
+                        child: VlcPlayer(
+                          key: ValueKey(_vlc),
+                          controller: _vlc!,
+                          fit: VlcVideoFit.contain,
+                        ),
                       ),
-                    ),
-                              Positioned.fill(
-                                child: IgnorePointer(
-                                  child: ValueListenableBuilder<VlcPlayerValue>(
-                                    valueListenable: _vlc!,
-                                    builder: (context, v, _) {
-                                      if (v.isPlaying && !v.hasError) {
-                                        return const SizedBox.shrink();
-                                      }
-                                      return Center(
-                                        child: Container(
-                                          margin: const EdgeInsets.symmetric(horizontal: 24),
-                                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-                                          decoration: BoxDecoration(
-                                            color: Colors.black.withValues(alpha: 0.78),
-                                            borderRadius: BorderRadius.circular(12),
-                                            border: Border.all(
-                                              color: v.hasError ? Colors.redAccent : const Color(0xFF00E5FF),
-                                            ),
+                    if (_tvStatus == 'loading')
+                      Positioned.fill(
+                        child: IgnorePointer(
+                          child: Center(
+                            child: Container(
+                              margin: const EdgeInsets.symmetric(horizontal: 24),
+                              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withValues(alpha: 0.78),
+                                borderRadius: BorderRadius.circular(12),
+                                border: Border.all(color: const Color(0xFF00E5FF)),
+                              ),
+                              child: const Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  SizedBox(
+                                    width: 20,
+                                    height: 20,
+                                    child: CircularProgressIndicator(
+                                      strokeWidth: 2.2,
+                                      color: Color(0xFF00E5FF),
+                                    ),
+                                  ),
+                                  SizedBox(height: 6),
+                                  Text(
+                                    'Connecting to channel server...',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    if (_tvStatus == 'error')
+                      Positioned.fill(
+                        child: Container(
+                          color: Colors.black.withValues(alpha: 0.88),
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                          child: Center(
+                            child: SingleChildScrollView(
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  const Icon(Icons.error_outline_rounded,
+                                      color: Colors.redAccent, size: 28),
+                                  const SizedBox(height: 6),
+                                  const Text(
+                                    'یہ چینل اس وقت دستیاب نہیں ہے۔ براہِ کرم کوئی دوسرا چینل استعمال کریں۔',
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  Text(
+                                    _tvErrorReason.isNotEmpty
+                                        ? 'Reason: $_tvErrorReason'
+                                        : 'Channel unavailable',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      color: Color(0xFFFFFF00),
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Wrap(
+                                    spacing: 10,
+                                    runSpacing: 6,
+                                    alignment: WrapAlignment.center,
+                                    children: [
+                                      ElevatedButton.icon(
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: const Color(0xFF00E5FF),
+                                          foregroundColor: Colors.black,
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 12, vertical: 6),
+                                        ),
+                                        onPressed: () {
+                                          if (_active != null) _play(_active!);
+                                        },
+                                        icon: const Icon(Icons.refresh_rounded, size: 16),
+                                        label: const Text('Retry',
+                                            style: TextStyle(
+                                                fontWeight: FontWeight.w800,
+                                                fontSize: 12)),
+                                      ),
+                                      OutlinedButton.icon(
+                                        style: OutlinedButton.styleFrom(
+                                          foregroundColor: Colors.white,
+                                          side: const BorderSide(color: Colors.white54),
+                                          padding: const EdgeInsets.symmetric(
+                                              horizontal: 12, vertical: 6),
+                                        ),
+                                        onPressed: () {
+                                          if (_full) _toggleFull();
+                                          _tvTimeoutTimer?.cancel();
+                                          _vlc?.dispose();
+                                          setState(() {
+                                            _vlc = null;
+                                            _active = null;
+                                            _tvStatus = 'idle';
+                                            _tvErrorReason = '';
+                                          });
+                                        },
+                                        icon: const Icon(Icons.list_alt_rounded, size: 16),
+                                        label: const Text('Select Another Channel',
+                                            style: TextStyle(
+                                                fontWeight: FontWeight.w700,
+                                                fontSize: 12)),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
                                           ),
                                           child: Column(
                                             mainAxisSize: MainAxisSize.min,

@@ -175,6 +175,60 @@ class MainActivity : com.lagradost.cloudstream3.MainActivity(), FlutterEngineCon
         }
 
         // External Player Channel — uses native Intent to avoid Uri.parse() issues
+        // In-App APK Package Installer Channel
+        MethodChannel(messenger, "dev.akash.skystream/app_installer").setMethodCallHandler { call, result ->
+            when (call.method) {
+                "canRequestPackageInstalls" -> {
+                    val allowed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        packageManager.canRequestPackageInstalls()
+                    } else {
+                        true
+                    }
+                    result.success(allowed)
+                }
+                "installApk" -> {
+                    val filePath = call.argument<String>("filePath")
+                    if (filePath.isNullOrBlank()) {
+                        result.error("INVALID_PATH", "APK path is empty", null)
+                        return@setMethodCallHandler
+                    }
+                    val apkFile = File(filePath)
+                    if (!apkFile.exists() || apkFile.length() < 1024L) {
+                        result.error("FILE_MISSING", "Downloaded APK file not found or incomplete", null)
+                        return@setMethodCallHandler
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                        val permIntent = Intent(
+                            android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:$packageName")
+                        ).apply {
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(permIntent)
+                        result.success("PERMISSION_REQUIRED")
+                        return@setMethodCallHandler
+                    }
+                    try {
+                        val apkUri = FileProvider.getUriForFile(
+                            this,
+                            "${applicationContext.packageName}.fileprovider",
+                            apkFile
+                        )
+                        val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                            setDataAndType(apkUri, "application/vnd.android.package-archive")
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        startActivity(installIntent)
+                        result.success("INSTALLER_LAUNCHED")
+                    } catch (e: Exception) {
+                        result.error("INSTALL_ERROR", e.message ?: "Failed to open package installer", null)
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+
         MethodChannel(messenger, PLAYER_CHANNEL).setMethodCallHandler { call, result ->
             if (call.method == "launchVideoInPlayer") {
                 val videoUrl = call.argument<String>("url") ?: run {
