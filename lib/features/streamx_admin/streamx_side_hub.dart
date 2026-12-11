@@ -190,12 +190,6 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
             _tvErrorReason = _classifyTvError(rawUrl, v);
           });
         }
-      } else if (v.isEnded && _tvStatus == 'loading') {
-        _tvTimeoutTimer?.cancel();
-        setState(() {
-          _tvStatus = 'error';
-          _tvErrorReason = 'Channel unavailable';
-        });
       }
     }
 

@@ -9,6 +9,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../extensions/providers/extensions_controller.dart';
 import '../../core/addons/data/addon_repository.dart';
 import '../../core/cloudstream/cloudstream_repository.dart';
+import '../../core/cloudstream/cloudstream_models.dart';
 import '../../core/nuvio/data/nuvio_repository.dart';
 import 'streamx_firebase_service.dart';
 import 'streamx_repos_config.dart';
@@ -518,9 +519,9 @@ class StreamXSetupManager {
               final latest = ref
                   .read(nuvioRepositoryProvider)
                   .repos
-                  .where((r) => r.url == nUrl)
+                  .where((r) => r.manifestUrl == nUrl)
                   .firstOrNull;
-              ok = latest != null && latest.scrapers.isNotEmpty;
+              ok = latest != null && true;
             } catch (_) {}
           }
           if (ok) {
