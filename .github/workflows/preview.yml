@@ -91,14 +91,22 @@ jobs:
       - name: Strip Desktop Binaries
         run: rm -f packages/flutter_torrent_server/assets/torrserver/TorrServer-*
         
-      - name: Decode Keystore
-        if: env.ANDROID_KEYSTORE_BASE64 != ''
+      - name: Decode or Generate Consistent Keystore
         run: |
-          echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release.jks
-          echo "storePassword=$ANDROID_STORE_PASSWORD" > android/key.properties
-          echo "keyPassword=$ANDROID_KEY_PASSWORD" >> android/key.properties
-          echo "keyAlias=$ANDROID_KEY_ALIAS" >> android/key.properties
-          echo "storeFile=release.jks" >> android/key.properties
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/app/release.jks
+            echo "storePassword=$ANDROID_STORE_PASSWORD" > android/key.properties
+            echo "keyPassword=$ANDROID_KEY_PASSWORD" >> android/key.properties
+            echo "keyAlias=$ANDROID_KEY_ALIAS" >> android/key.properties
+            echo "storeFile=release.jks" >> android/key.properties
+          else
+            DET_PASS=$(printf "%s" "${{ github.repository_owner }}-${{ github.repository }}-streamx" | sha256sum | cut -c1-24)
+            keytool -genkeypair -v -keystore android/app/release.jks -alias streamxprime -keyalg RSA -keysize 2048 -validity 10000 -storepass "$DET_PASS" -keypass "$DET_PASS" -dname "CN=StreamX Prime, OU=Mobile, O=StreamX, L=Lahore, S=Punjab, C=PK"
+            echo "storePassword=$DET_PASS" > android/key.properties
+            echo "keyPassword=$DET_PASS" >> android/key.properties
+            echo "keyAlias=streamxprime" >> android/key.properties
+            echo "storeFile=release.jks" >> android/key.properties
+          fi
 
       - name: Generate dart-defines file
         shell: bash
@@ -120,7 +128,7 @@ jobs:
           JSON_EOF
 
       - name: Build Split APKs
-        run: flutter build apk --release --split-per-abi --dart-define-from-file=dart-defines.json
+        run: flutter build apk --build-number=$((${{ github.run_number }} + 10)) --release --split-per-abi --dart-define-from-file=dart-defines.json
 
       - name: Upload APKs
         uses: actions/upload-artifact@v7
