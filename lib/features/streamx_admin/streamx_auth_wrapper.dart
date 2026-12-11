@@ -214,7 +214,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       }
     } catch (_) {}
 
-      csCtrl.flushPublish();
+      ref.read(cloudStreamRepositoryProvider.notifier).flushPublish();
     // Engine 3: Nuvio Scrapers
     if (mounted) {
       setState(() {
