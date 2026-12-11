@@ -207,40 +207,85 @@ class PlaybackLauncher {
           return 2;
         }
 
+        // Only search fallback providers if primary provider returned no streams.
+      // Never mix unrelated movies or 18+ vs family catalogs.
+      if (resolvedStreams.isEmpty) {
+        String normTitle(String raw) => raw
+            .toLowerCase()
+            .replaceAll(RegExp(r'\(\d{4}\)'), '')
+            .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
+
+        bool isStrictTitleMatch(MultimediaItem candidate, String targetNorm, int? targetYear) {
+          final candNorm = normTitle(candidate.title);
+          if (candNorm.isEmpty || targetNorm.isEmpty) return false;
+          final titleMatches = candNorm == targetNorm ||
+              (targetNorm.length >= 6 &&
+                  (candNorm.startsWith('$targetNorm ') ||
+                      targetNorm.startsWith('$candNorm ')));
+          if (!titleMatches) return false;
+          if (targetYear != null && candidate.year != null) {
+            if ((targetYear - candidate.year!).abs() > 1) return false;
+          }
+          return true;
+        }
+
+        bool isAdultProvider(SkyStreamProvider p) {
+          final n = '${p.name} ${p.packageName}'.toLowerCase();
+          return n.contains('18') ||
+              n.contains('nsfw') ||
+              n.contains('adult') ||
+              n.contains('xxx') ||
+              n.contains('porn') ||
+              n.contains('jav') ||
+              n.contains('hentai') ||
+              n.contains('hanime') ||
+              n.contains('erotic') ||
+              n.contains('dirty') ||
+              n.contains('xtreme');
+        }
+
+        final targetNorm = normTitle(item.title);
+        final wantAdult = item.isAdult || (primaryProv != null && isAdultProvider(primaryProv));
+
         final otherProviders = manager
             .getAllProviders()
-            .where((p) => p.packageName != primaryProv?.packageName && p.hasSearch)
+            .where((p) =>
+                p.packageName != primaryProv?.packageName &&
+                p.hasSearch &&
+                (wantAdult ? isAdultProvider(p) : !isAdultProvider(p)))
             .toList()
           ..sort((a, b) => provPriority(a).compareTo(provPriority(b)));
 
-        final searchPool = otherProviders.take(28).toList();
-        final cleanTitle = item.title.toLowerCase().trim();
+        final searchPool = otherProviders.take(20).toList();
 
-        for (int i = 0; i < searchPool.length; i += 7) {
+        for (int i = 0; i < searchPool.length; i += 4) {
           if (isCanceled || !context.mounted) break;
-          if (resolvedStreams.length >= 12) break;
-          final batch = searchPool.skip(i).take(7).toList();
+          if (resolvedStreams.length >= 8) break;
+          final batch = searchPool.skip(i).take(4).toList();
           await Future.wait(batch.map((p) async {
             try {
               final results = await p
                   .search(item.title)
-                  .timeout(const Duration(seconds: 9));
+                  .timeout(const Duration(seconds: 8));
               if (results.isEmpty) return;
-              final match = results.firstWhere(
-                (r) => r.title.toLowerCase().contains(cleanTitle),
-                orElse: () => results.first,
-              );
+              final exactMatches = results
+                  .where((r) => isStrictTitleMatch(r, targetNorm, item.year))
+                  .toList();
+              if (exactMatches.isEmpty) return;
+              final match = exactMatches.first;
               var found = await p
                   .loadStreams(match.url)
-                  .timeout(const Duration(seconds: 11));
+                  .timeout(const Duration(seconds: 10));
               if (found.isEmpty) {
                 final det = await p
                     .getDetails(match.url)
-                    .timeout(const Duration(seconds: 9));
+                    .timeout(const Duration(seconds: 8));
                 if (det.episodes != null && det.episodes!.isNotEmpty) {
                   found = await p
                       .loadStreams(det.episodes!.first.url)
-                      .timeout(const Duration(seconds: 11));
+                      .timeout(const Duration(seconds: 10));
                 }
               }
               if (found.isNotEmpty) {
@@ -249,8 +294,9 @@ class PlaybackLauncher {
             } catch (_) {}
           }));
         }
+      }
 
-        int streamScore(StreamResult s) {
+      int streamScore(StreamResult s) {
           final label = '${s.toString()} ${s.url}'.toLowerCase();
           int score = 0;
           if (label.contains('hindi') || label.contains('hin') || label.contains('dual') ||

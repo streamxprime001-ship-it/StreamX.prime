@@ -106,7 +106,7 @@ class StreamXSetupManager {
   StreamXSetupManager._();
   static final StreamXSetupManager instance = StreamXSetupManager._();
 
-  static const String _kDoneKey = 'streamx_setup_v14_verified_done';
+  static const String _kDoneKey = 'streamx_setup_v15_verified_done';
   static const String _kVerifiedIdsKey = 'streamx_setup_v14_verified_ids';
   static const String _kFailedIdsKey = 'streamx_setup_v14_failed_ids';
 
@@ -308,26 +308,31 @@ class StreamXSetupManager {
       );
       try {
         final csCtrl = ref.read(cloudStreamRepositoryProvider.notifier);
+        final existingRepos = ref.read(cloudStreamRepositoryProvider).repositories;
         final csRepos =
             await StreamXAtoZRepos.getAllCloudStreamRepos(include18: true);
         final Set<String> repoUrls = {
+          for (final r in existingRepos) r.url,
           for (final r in csRepos) r['url']!,
         };
         try {
           final res = await Dio()
               .get<dynamic>(StreamXAtoZRepos.cloudStreamMasterIndex)
               .timeout(const Duration(seconds: 15));
-          if (res.data is List) {
-            for (final entry in (res.data as List)) {
+          final rawData = res.data is String
+              ? jsonDecode(res.data as String)
+              : res.data;
+          if (rawData is List) {
+            for (final entry in rawData) {
               if (entry is Map && entry['url'] is String) {
-                repoUrls.add(entry['url'] as String);
+                repoUrls.add((entry['url'] as String).trim());
               }
             }
           }
         } catch (_) {}
 
         int deadRepos = 0;
-        final urlList = repoUrls.toList();
+        final urlList = repoUrls.where((u) => u.isNotEmpty).toList();
         for (int i = 0; i < urlList.length; i += 4) {
           final batch = urlList.skip(i).take(4).toList();
           _updateEngine(
@@ -342,21 +347,22 @@ class StreamXSetupManager {
               final repo = await csCtrl
                   .addRepository(u)
                   .timeout(const Duration(seconds: 25));
-              if (repo.plugins.isEmpty) {
+              if (repo.plugins.isEmpty || repo.lastError != null) {
                 await csCtrl
                     .refreshRepository(u)
-                    .timeout(const Duration(seconds: 20));
+                    .timeout(const Duration(seconds: 25));
               }
             } catch (_) {
               try {
                 await csCtrl
-                    .addRepository(u)
+                    .refreshRepository(u)
                     .timeout(const Duration(seconds: 25));
               } catch (_) {
                 deadRepos++;
               }
             }
           }));
+          await Future.delayed(const Duration(milliseconds: 80));
         }
 
         final csState = ref.read(cloudStreamRepositoryProvider);
@@ -585,62 +591,82 @@ class StreamXSetupManager {
           await stremioCtrl.autoUpdate().timeout(const Duration(seconds: 12));
         } catch (_) {}
 
+        String normAddonUrl(String u) => u
+            .trim()
+            .replaceFirst('stremio://', 'https://')
+            .replaceAll(RegExp(r'/+$'), '');
+
         bool isAddonVerified(String url) {
-          return ref
-              .read(addonRepositoryProvider)
-              .addons
-              .any((a) => a.manifestUrl == url && a.manifest != null);
+          final target = normAddonUrl(url);
+          return ref.read(addonRepositoryProvider).addons.any(
+                (a) =>
+                    normAddonUrl(a.manifestUrl) == target && a.manifest != null,
+              );
         }
 
         int sOk = 0;
         int sFail = 0;
+        final pendingAddons = <String>[];
         for (final aUrl in allAddons) {
           final key = 'stremio:$aUrl';
           if (isAddonVerified(aUrl)) {
             verifiedSet.add(key);
             failedSet.remove(key);
             sOk++;
-            _updateEngine(
-              'Stremio',
-              (c) => c.copyWith(
-                discovered: allAddons.length,
-                installed: sOk,
-                failed: sFail,
-              ),
-            );
-            continue;
+          } else {
+            pendingAddons.add(aUrl);
           }
-          bool ok = false;
-          for (int attempt = 1; attempt <= 2 && !ok; attempt++) {
-            try {
-              await stremioCtrl
-                  .install(aUrl)
-                  .timeout(const Duration(seconds: 45));
-              ok = isAddonVerified(aUrl);
-            } catch (_) {
-              if (attempt == 1) {
-                await Future.delayed(const Duration(milliseconds: 600));
+        }
+        _updateEngine(
+          'Stremio',
+          (c) => c.copyWith(
+            discovered: allAddons.length,
+            installed: sOk,
+            failed: sFail,
+            currentItem: pendingAddons.isEmpty
+                ? 'All Stremio add-ons verified'
+                : 'Installing ${pendingAddons.length} Stremio add-ons...',
+          ),
+        );
+
+        for (int i = 0; i < pendingAddons.length; i += 3) {
+          final batch = pendingAddons.skip(i).take(3).toList();
+          await Future.wait(batch.map((aUrl) async {
+            final key = 'stremio:$aUrl';
+            bool ok = false;
+            for (int attempt = 1; attempt <= 2 && !ok; attempt++) {
+              try {
+                await stremioCtrl
+                    .install(aUrl)
+                    .timeout(const Duration(seconds: 20));
+                ok = isAddonVerified(aUrl);
+              } catch (_) {
+                if (attempt == 1) {
+                  await Future.delayed(const Duration(milliseconds: 400));
+                }
               }
             }
-          }
-          if (ok) {
-            verifiedSet.add(key);
-            failedSet.remove(key);
-            sOk++;
-          } else {
-            failedSet.add(key);
-            sFail++;
-          }
+            if (ok) {
+              verifiedSet.add(key);
+              failedSet.remove(key);
+              sOk++;
+            } else {
+              failedSet.add(key);
+              sFail++;
+            }
+          }));
           _updateEngine(
             'Stremio',
             (c) => c.copyWith(
               discovered: allAddons.length,
               installed: sOk,
               failed: sFail,
-              currentItem: Uri.tryParse(aUrl)?.host ?? aUrl,
+              currentItem: Uri.tryParse(batch.last)?.host ?? batch.last,
             ),
           );
+          await Future.delayed(const Duration(milliseconds: 80));
         }
+
         await saveProgress();
         _updateEngine(
           'Stremio',
