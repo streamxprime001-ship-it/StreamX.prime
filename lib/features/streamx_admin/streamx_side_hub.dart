@@ -583,11 +583,11 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
                         ),
                       ),
                       if (_active != null)
-              Container(
-                height: _full ? MediaQuery.of(context).size.height * 0.72 : 225,
-                color: Colors.black,
-                child: Stack(
-                  children: [
+                        Container(
+                          height: _full ? MediaQuery.of(context).size.height * 0.72 : 225,
+                          color: Colors.black,
+                          child: Stack(
+                            children: [
                     if (_vlc != null)
                       Positioned.fill(
                         child: VlcPlayer(
@@ -723,41 +723,6 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
                           ),
                         ),
                       ),
-                                          ),
-                                          child: Column(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              if (!v.hasError)
-                                                const SizedBox(
-                                                  width: 20,
-                                                  height: 20,
-                                                  child: CircularProgressIndicator(
-                                                    strokeWidth: 2.2,
-                                                    color: Color(0xFF00E5FF),
-                                                  ),
-                                                )
-                                              else
-                                                const Icon(Icons.wifi_off_rounded, color: Colors.redAccent, size: 22),
-                                              const SizedBox(height: 6),
-                                              Text(
-                                                v.hasError
-                                                    ? 'Server is currently slow or busy.\nPlease select another channel.'
-                                                    : 'Connecting to channel server...',
-                                                textAlign: TextAlign.center,
-                                                style: const TextStyle(
-                                                  color: Colors.white,
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      );
-                                    },
-                                  ),
-                                ),
-                              ),
                     Positioned(
                                 left: 10,
                                 top: 8,
