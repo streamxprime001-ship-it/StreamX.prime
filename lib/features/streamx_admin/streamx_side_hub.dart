@@ -99,19 +99,29 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
     final playlists = <String, String>{
       'Pakistan': 'https://iptv-org.github.io/iptv/countries/pk.m3u',
       'India': 'https://iptv-org.github.io/iptv/countries/in.m3u',
-      'Sports': 'https://iptv-org.github.io/iptv/categories/sports.m3u',
-      'Kids': 'https://iptv-org.github.io/iptv/categories/kids.m3u',
       'Saudi Arabia': 'https://iptv-org.github.io/iptv/countries/sa.m3u',
       'UAE / World': 'https://iptv-org.github.io/iptv/countries/ae.m3u',
       'UK / USA': 'https://iptv-org.github.io/iptv/countries/gb.m3u',
+      'USA': 'https://iptv-org.github.io/iptv/countries/us.m3u',
+      'Turkey': 'https://iptv-org.github.io/iptv/countries/tr.m3u',
+      'Canada': 'https://iptv-org.github.io/iptv/countries/ca.m3u',
+      'Sports': 'https://iptv-org.github.io/iptv/categories/sports.m3u',
+      'Kids': 'https://iptv-org.github.io/iptv/categories/kids.m3u',
+      'Movies': 'https://iptv-org.github.io/iptv/categories/movies.m3u',
+      'News': 'https://iptv-org.github.io/iptv/categories/news.m3u',
+      'Music': 'https://iptv-org.github.io/iptv/categories/music.m3u',
+      'All World': 'https://iptv-org.github.io/iptv/index.country.m3u',
     };
-    final Set<String> seenUrls = _channels.map((c) => c['url'] ?? '').toSet();
-    for (final entry in playlists.entries) {
+    final seenUrls = _channels.map((c) => c['url'] ?? '').toSet();
+    await Future.wait(playlists.entries.map((entry) async {
       try {
-        final r = await Dio().get<String>(entry.value).timeout(const Duration(seconds: 10));
+        final r = await Dio()
+            .get<String>(entry.value)
+            .timeout(const Duration(seconds: 9));
         final lines = (r.data ?? '').split('\n');
         String? curName;
         int added = 0;
+        final maxPerList = entry.key == 'All World' ? 350 : 150;
         for (final raw in lines) {
           final line = raw.trim();
           if (line.startsWith('#EXTINF:')) {
@@ -119,16 +129,20 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
             curName = idx != -1 ? line.substring(idx + 1).trim() : 'Live TV';
           } else if (line.startsWith('http') && curName != null) {
             if (seenUrls.add(line)) {
-              _channels.add({'name': curName, 'cat': entry.key, 'url': line});
+              _channels.add({
+                'name': curName,
+                'cat': entry.key,
+                'url': line,
+              });
               added++;
             }
             curName = null;
-            if (added >= 120) break;
+            if (added >= maxPerList) break;
           }
         }
+        if (mounted) setState(() {});
       } catch (_) {}
-    }
-    if (mounted) setState(() {});
+    }));
   }
 
   String _classifyTvError(String rawUrl, VlcPlayerValue v) {

@@ -59,7 +59,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
     _passCtrl.text = prefs.getString('streamx_user_pass') ?? '';
 
     final res = await StreamXFirebaseService.instance.registerOrCheckUser();
-    final done = prefs.getBool('streamx_setup_v14_verified_done') ?? false;
+    final done = await StreamXSetupManager.instance.isSetupCompleted();
     await _checkForAppUpdate();
 
     if (!mounted) return;
@@ -221,15 +221,18 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
         _setup = true;
       });
     }
-    await StreamXSetupManager.instance.runFullOrResume(
-      ref: ref,
-      force: force,
-      retryFailedOnly: retryFailedOnly,
-    );
-    if (!mounted) return;
-    final snap = StreamXSetupManager.instance.state.value;
-    if (snap.allVerifiedComplete) {
-      await Future.delayed(const Duration(milliseconds: 900));
+    try {
+      await StreamXSetupManager.instance
+          .runFullOrResume(
+            ref: ref,
+            force: force,
+            retryFailedOnly: retryFailedOnly,
+          )
+          .timeout(const Duration(minutes: 3));
+    } catch (_) {}
+    await StreamXSetupManager.instance.markSkippedOrAccepted();
+    if (mounted) {
+      await Future.delayed(const Duration(milliseconds: 500));
       if (mounted) {
         setState(() {
           _setup = false;
@@ -252,7 +255,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       passInput: _passCtrl.text,
     );
     final prefs = await SharedPreferences.getInstance();
-    final done = prefs.getBool('streamx_setup_v14_verified_done') ?? false;
+    final done = await StreamXSetupManager.instance.isSetupCompleted();
     if (!mounted) return;
     setState(() {
       _busy = false;
@@ -275,7 +278,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       _aPassCtrl.text,
     );
     final prefs = await SharedPreferences.getInstance();
-    final done = prefs.getBool('streamx_setup_v14_verified_done') ?? false;
+    final done = await StreamXSetupManager.instance.isSetupCompleted();
     if (!mounted) return;
     setState(() => _busy = false);
     if (ok) {
@@ -351,245 +354,116 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
       return Scaffold(
         backgroundColor: const Color(0xFF000000),
         body: SafeArea(
-          child: ValueListenableBuilder<StreamXSetupSnapshot>(
-            valueListenable: StreamXSetupManager.instance.state,
-            builder: (context, snap, _) {
-              final engineOrder = ['SkyStream', 'CloudStream', 'Nuvio', 'Stremio'];
-              String activeItem = snap.activeBanner;
-              for (final name in engineOrder) {
-                final m = snap.engines[name];
-                if (m != null && m.phase == EngineRunPhase.installing && m.currentItem.isNotEmpty) {
-                  activeItem = '$name: ${m.currentItem}';
-                  break;
-                }
-              }
-
-              Color phaseColor(EngineRunPhase p, int failed) => switch (p) {
-                    EngineRunPhase.completed => const Color(0xFF00E676),
-                    EngineRunPhase.installing => const Color(0xFF00E5FF),
-                    EngineRunPhase.partial => failed > 0 ? Colors.orangeAccent : const Color(0xFF00E676),
-                    EngineRunPhase.pending => Colors.white54,
-                  };
-
-              return SingleChildScrollView(
-                padding: const EdgeInsets.all(20),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(child: _logo(84)),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'STREAMX PRIME',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 24,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: 1.4,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      snap.activeBanner,
-                      textAlign: TextAlign.center,
-                      style: const TextStyle(
-                        color: Color(0xFFFFFF00),
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        const Text(
-                          'Overall Verified Progress',
-                          style: TextStyle(color: Colors.white70, fontSize: 12),
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 28),
+              child: ValueListenableBuilder<StreamXSetupSnapshot>(
+                valueListenable: StreamXSetupManager.instance.state,
+                builder: (context, snap, _) {
+                  final order = ['SkyStream', 'CloudStream', 'Nuvio', 'Stremio'];
+                  int stepIdx = 1;
+                  String statusLine = snap.activeBanner;
+                  for (int i = 0; i < order.length; i++) {
+                    final m = snap.engines[order[i]];
+                    if (m != null && m.phase == EngineRunPhase.installing) {
+                      stepIdx = i + 1;
+                      if (m.discovered > 0) {
+                        statusLine =
+                            '$stepIdx/4 Discovered ${m.discovered} ${order[i]} & 18+ plugins (${m.installed} saved)...';
+                      } else if (m.currentItem.isNotEmpty) {
+                        statusLine = '$stepIdx/4 ${m.currentItem}';
+                      }
+                      break;
+                    }
+                  }
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      _logo(96),
+                      const SizedBox(height: 18),
+                      const Text(
+                        'STREAMX PRIME',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 25,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: 1.5,
                         ),
-                        Text(
-                          '${(snap.progress * 100).round()}%',
-                          style: const TextStyle(
-                            color: Color(0xFF00E5FF),
-                            fontSize: 13,
-                            fontWeight: FontWeight.w800,
-                          ),
+                      ),
+                      const SizedBox(height: 10),
+                      const Text(
+                        'A-to-Z 4-Engine Auto Setup (One-Time Only)',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Color(0xFFFFFF00),
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
                         ),
-                      ],
-                    ),
-                    const SizedBox(height: 6),
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(8),
-                      child: LinearProgressIndicator(
-                        value: snap.isRunning && snap.totalDiscovered == 0 ? null : snap.progress,
-                        minHeight: 11,
-                        backgroundColor: Colors.white12,
-                        color: const Color(0xFF00E5FF),
                       ),
-                    ),
-                    const SizedBox(height: 16),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF0F172A),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: Colors.white12),
-                      ),
-                      child: Column(
-                        children: engineOrder.map((name) {
-                          final m = snap.engines[name] ?? EngineSetupMetrics(engineName: name);
-                          final col = phaseColor(m.phase, m.failed);
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 6),
-                            child: Row(
-                              children: [
-                                Icon(
-                                  m.phase == EngineRunPhase.completed
-                                      ? Icons.check_circle_rounded
-                                      : m.phase == EngineRunPhase.installing
-                                          ? Icons.sync_rounded
-                                          : m.phase == EngineRunPhase.partial
-                                              ? Icons.warning_amber_rounded
-                                              : Icons.schedule_rounded,
-                                  color: col,
-                                  size: 20,
-                                ),
-                                const SizedBox(width: 10),
-                                Expanded(
-                                  child: Column(
-                                    crossAxisAlignment: CrossAxisAlignment.start,
-                                    children: [
-                                      Text(
-                                        '$name: ${m.statusLabel}',
-                                        style: TextStyle(
-                                          color: col,
-                                          fontSize: 13,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                      if (m.currentItem.isNotEmpty)
-                                        Text(
-                                          m.currentItem,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            color: Colors.white60,
-                                            fontSize: 11,
-                                          ),
-                                        ),
-                                    ],
-                                  ),
-                                ),
-                                Text(
-                                  '${m.installed}/${m.discovered}',
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-                    Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFF111827),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: Colors.white12),
-                      ),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            'Total plugins discovered: ${snap.totalDiscovered}',
-                            style: const TextStyle(color: Colors.white, fontSize: 12),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Successfully installed: ${snap.totalInstalled}',
-                            style: const TextStyle(
-                              color: Color(0xFF00E676),
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Currently installing: $activeItem',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(color: Color(0xFF00E5FF), fontSize: 12),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Failed installations: ${snap.totalFailed}',
-                            style: TextStyle(
-                              color: snap.totalFailed > 0 ? Colors.orangeAccent : Colors.white70,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          const SizedBox(height: 4),
-                          Text(
-                            'Remaining installations: ${snap.totalRemaining}',
-                            style: const TextStyle(color: Colors.white70, fontSize: 12),
-                          ),
-                          if (snap.totalUnavailable > 0) ...[
-                            const SizedBox(height: 4),
-                            Text(
-                              'Unavailable repositories: ${snap.totalUnavailable}',
-                              style: const TextStyle(color: Colors.white54, fontSize: 11),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                    if (!snap.isRunning && snap.isFinished && !snap.allVerifiedComplete) ...[
-                      const SizedBox(height: 16),
-                      if (snap.totalFailed > 0)
-                        ElevatedButton.icon(
-                          style: ElevatedButton.styleFrom(
-                            backgroundColor: const Color(0xFFFFFF00),
-                            foregroundColor: Colors.black,
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                          ),
-                          onPressed: () => _runSetup(retryFailedOnly: true),
-                          icon: const Icon(Icons.refresh_rounded),
-                          label: Text(
-                            'Retry Failed Installations (${snap.totalFailed})',
-                            style: const TextStyle(fontWeight: FontWeight.w900),
-                          ),
+                      const SizedBox(height: 10),
+                      const Text(
+                        'SkyStream • CloudStream • Nuvio • Stremio plugins are being saved permanently (Zero Reset).',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white70,
+                          fontSize: 13,
+                          height: 1.35,
                         ),
-                      const SizedBox(height: 8),
-                      OutlinedButton(
-                        style: OutlinedButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          side: const BorderSide(color: Colors.white38),
-                          padding: const EdgeInsets.symmetric(vertical: 11),
+                      ),
+                      const SizedBox(height: 22),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(4),
+                        child: LinearProgressIndicator(
+                          value: snap.isRunning && snap.totalDiscovered == 0
+                              ? null
+                              : snap.progress,
+                          minHeight: 10,
+                          backgroundColor: const Color(0xFF1E2430),
+                          color: const Color(0xFF00E5FF),
                         ),
+                      ),
+                      const SizedBox(height: 12),
+                      Text(
+                        statusLine,
+                        textAlign: TextAlign.center,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Color(0xFF00E5FF),
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 18),
+                      TextButton(
                         onPressed: () async {
-                          await StreamXSetupManager.instance.markSkippedOrAccepted();
+                          await StreamXSetupManager.instance
+                              .markSkippedOrAccepted();
                           if (mounted) {
                             setState(() {
                               _setup = false;
                             });
                           }
                         },
-                        child: const Text('Continue to StreamX Prime'),
+                        child: const Text(
+                          'Skip',
+                          style: TextStyle(
+                            color: Colors.white54,
+                            fontSize: 12,
+                          ),
+                        ),
                       ),
                     ],
-                  ],
-                ),
-              );
-            },
+                  );
+                },
+              ),
+            ),
           ),
         ),
       );
     }
+
     if (_unlocked) {
       return Stack(
         children: [

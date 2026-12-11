@@ -172,6 +172,343 @@ class PlaybackLauncher {
       bool isCanceled = false;
       final dialog = LoadingDialog.open(
         context,
+        message: 'Opening server...',
+        onCancel: () => isCanceled = true,
+      );
+      try {
+        final manager = _ref.read(extensionManagerProvider.notifier);
+        final allProvs = manager.getAllProviders();
+
+        // 1. Find the EXACT server/extension where the user clicked this title
+        SkyStreamProvider? primaryProv;
+        if (item.provider != null && item.provider!.trim().isNotEmpty) {
+          final val = item.provider!.trim();
+          final valLow = val.toLowerCase();
+          for (final p in allProvs) {
+            if (p.packageName == val ||
+                p.name == val ||
+                p.packageName.toLowerCase() == valLow ||
+                p.name.toLowerCase() == valLow ||
+                p.packageName.toLowerCase().endsWith('|$valLow')) {
+              primaryProv = p;
+              break;
+            }
+          }
+        }
+        primaryProv ??= _ref.read(activeProviderProvider);
+
+        // 2. Load directly from the item's own server FIRST
+        if (primaryProv != null) {
+          try {
+            final pStreams = await primaryProv
+                .loadStreams(videoUrl)
+                .timeout(const Duration(seconds: 16));
+            resolvedStreams.addAll(pStreams);
+          } catch (_) {}
+        }
+
+        bool isAdultProvider(SkyStreamProvider p) {
+          final n = '${p.name} ${p.packageName}'.toLowerCase();
+          return n.contains('18') ||
+              n.contains('nsfw') ||
+              n.contains('adult') ||
+              n.contains('xxx') ||
+              n.contains('porn') ||
+              n.contains('jav') ||
+              n.contains('hentai') ||
+              n.contains('hanime') ||
+              n.contains('erotic') ||
+              n.contains('dirty') ||
+              n.contains('xtreme');
+        }
+
+        bool hasHindiOrUrdu(StreamResult s) {
+          final label = '${s.toString()} ${s.url}'.toLowerCase();
+          return label.contains('hindi') ||
+              label.contains('hin') ||
+              label.contains('dual') ||
+              label.contains('urdu') ||
+              label.contains('bollywood');
+        }
+
+        String normTitle(String raw) => raw
+            .toLowerCase()
+            .replaceAll(RegExp(r'\(\d{4}\)'), '')
+            .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
+
+        bool isExactSameTitle(
+            MultimediaItem candidate, String targetNorm, int? targetYear) {
+          final candNorm = normTitle(candidate.title);
+          if (candNorm.isEmpty || targetNorm.isEmpty) return false;
+          if (candNorm != targetNorm) return false;
+          if (targetYear != null && candidate.year != null) {
+            if ((targetYear - candidate.year!).abs() > 1) return false;
+          }
+          return true;
+        }
+
+        int provPriority(SkyStreamProvider p) {
+          final n = '${p.name} ${p.packageName}'.toLowerCase();
+          if (n.contains('hindi') ||
+              n.contains('hdhub') ||
+              n.contains('4khd') ||
+              n.contains('uhd') ||
+              n.contains('vega') ||
+              n.contains('moviesmod') ||
+              n.contains('bolly') ||
+              n.contains('desire') ||
+              n.contains('katmovie')) return 0;
+          if (n.contains('nuvio') ||
+              n.contains('torrentio') ||
+              n.contains('mediafusion') ||
+              n.contains('comet') ||
+              n.contains('csx') ||
+              n.contains('phisher')) return 1;
+          return 2;
+        }
+
+        final metaBlob =
+            '${item.title} ${item.url} ${item.description ?? ''} ${(item.tags ?? const []).join(' ')}'
+                .toLowerCase();
+        final wantAdult = item.isAdult ||
+            (primaryProv != null && isAdultProvider(primaryProv)) ||
+            RegExp(r'\b(18\+|xxx|porn|nsfw|jav|hentai|sex|nude|adult)\b')
+                .hasMatch(metaBlob);
+        final targetNorm = normTitle(item.title);
+
+        // 3. For Hollywood/non-Hindi MOVIES: if primary server has streams but none are Hindi,
+        // do a fast 5s check on top 4 Hindi-dub servers for the EXACT same movie & year.
+        if (!wantAdult &&
+            !isCanceled &&
+            item.contentType == MultimediaContentType.movie &&
+            resolvedStreams.isNotEmpty &&
+            !resolvedStreams.any(hasHindiOrUrdu)) {
+          final hindiProvs = allProvs
+              .where((p) =>
+                  p.packageName != primaryProv?.packageName &&
+                  p.hasSearch &&
+                  !isAdultProvider(p) &&
+                  provPriority(p) == 0)
+              .take(4)
+              .toList();
+          if (hindiProvs.isNotEmpty) {
+            final hindiStreams = <StreamResult>[];
+            await Future.wait(hindiProvs.map((p) async {
+              try {
+                final results = await p
+                    .search(item.title)
+                    .timeout(const Duration(seconds: 5));
+                final exact = results
+                    .where((r) => isExactSameTitle(r, targetNorm, item.year))
+                    .toList();
+                if (exact.isEmpty) return;
+                final found = await p
+                    .loadStreams(exact.first.url)
+                    .timeout(const Duration(seconds: 6));
+                hindiStreams.addAll(found.where(hasHindiOrUrdu));
+              } catch (_) {}
+            }));
+            if (hindiStreams.isNotEmpty) {
+              resolvedStreams.insertAll(0, hindiStreams);
+            }
+          }
+        }
+
+        // 4. ONLY if primary server returned 0 streams AND not 18+,
+        // search fallback servers for the EXACT same title & year.
+        if (resolvedStreams.isEmpty && !wantAdult && !isCanceled) {
+          final fallbackPool = allProvs
+              .where((p) =>
+                  p.packageName != primaryProv?.packageName &&
+                  p.hasSearch &&
+                  !isAdultProvider(p))
+              .toList()
+            ..sort((a, b) => provPriority(a).compareTo(provPriority(b)));
+
+          final limitedPool = fallbackPool.take(8).toList();
+          for (int i = 0; i < limitedPool.length; i += 4) {
+            if (isCanceled || !context.mounted || resolvedStreams.isNotEmpty) {
+              break;
+            }
+            final batch = limitedPool.skip(i).take(4).toList();
+            await Future.wait(batch.map((p) async {
+              try {
+                final results = await p
+                    .search(item.title)
+                    .timeout(const Duration(seconds: 7));
+                final exact = results
+                    .where((r) => isExactSameTitle(r, targetNorm, item.year))
+                    .toList();
+                if (exact.isEmpty) return;
+                var found = await p
+                    .loadStreams(exact.first.url)
+                    .timeout(const Duration(seconds: 9));
+                if (found.isEmpty) {
+                  final det = await p
+                      .getDetails(exact.first.url)
+                      .timeout(const Duration(seconds: 7));
+                  if (det.episodes != null && det.episodes!.isNotEmpty) {
+                    final targetEp = episode == null
+                        ? det.episodes!.first
+                        : det.episodes!.firstWhere(
+                            (e) =>
+                                e.episode == episode.episode &&
+                                (episode.season == null ||
+                                    e.season == episode.season),
+                            orElse: () => det.episodes!.first,
+                          );
+                    found = await p
+                        .loadStreams(targetEp.url)
+                        .timeout(const Duration(seconds: 9));
+                  }
+                }
+                if (found.isNotEmpty) {
+                  resolvedStreams.addAll(found);
+                }
+              } catch (_) {}
+            }));
+          }
+        }
+
+        // 5. Prefer Hindi/Urdu track on that exact movie, then 1080p/720p
+        int streamScore(StreamResult s) {
+          int score = 0;
+          if (hasHindiOrUrdu(s)) score -= 100;
+          final label = '${s.toString()} ${s.url}'.toLowerCase();
+          if (label.contains('1080p') || label.contains('720p')) score -= 25;
+          return score;
+        }
+
+        resolvedStreams.sort((a, b) => streamScore(a).compareTo(streamScore(b)));
+      } catch (_) {
+      } finally {
+        if (context.mounted && !isCanceled) {
+          LoadingDialog.close(dialog);
+        }
+      }
+
+      if (isCanceled || !context.mounted) return;
+    }
+
+    if (_playerAlreadyUp(context)) return;
+    final settings = await _ref.read(playerSettingsProvider.future);
+    if (!context.mounted) return;
+
+    // Smart Intercept: Check if this item/episode is downloaded
+    final itemToCheck = detailedItem ?? baseItem;
+    final resolvedEpisode =
+        episode ?? itemToCheck.episodes?.firstWhereOrNull((e) => e.url == url);
+    final downloadService = _ref.read(downloadServiceProvider);
+    final localFile = await downloadService.getDownloadedFile(
+      itemToCheck,
+      episode: resolvedEpisode,
+    );
+    if (!context.mounted) return;
+
+    final String finalUrl = AppUtils.normalizeUrl(localFile?.path ?? url);
+
+    if (settings.preferredPlayer != null) {
+      if (baseItem.url.isNotEmpty) {
+        _ref
+            .read(detailsControllerProvider(baseItem.url).notifier)
+            .setLaunching(true);
+      }
+      await _launchExternal(
+        context,
+        finalUrl,
+        detailedItem ?? baseItem,
+        settings.preferredPlayer!,
+      ).whenComplete(() {
+        if (baseItem.url.isNotEmpty) {
+          _ref
+              .read(detailsControllerProvider(baseItem.url).notifier)
+              .setLaunching(false);
+        }
+      });
+    } else {
+      await _openInternal(
+        context,
+        detailedItem ?? baseItem,
+        finalUrl,
+        episode: resolvedEpisode,
+      );
+    }
+  }
+
+  /// Opens an already-resolved link in whichever player the user chose.
+  ///
+  /// [play] is for a URL that still has to go through a provider; this is for
+  /// the source sheets, which have done that themselves. [streams] is the
+  /// picker's list with the tapped row first: an external player only ever
+  /// receives that first entry, the internal one keeps the rest as failover
+  /// candidates. Callers with nothing resolved — a livestream whose item URL
+  /// is the link — pass an empty list and a playable [videoUrl].
+  Future<void> playResolved(
+    BuildContext context, {
+    required MultimediaItem item,
+    required String videoUrl,
+    Episode? episode,
+    List<StreamResult> streams = const <StreamResult>[],
+  }) async {
+    if (_playerAlreadyUp(context)) return;
+    // Read through the snapshot when the provider is already warm. Callers pop
+    // themselves before handing over, and an await here would resume against a
+    // context on its way out.
+    final PlayerSettings settings =
+        _ref.read(playerSettingsProvider).value ??
+        await _ref.read(playerSettingsProvider.future);
+    if (!context.mounted) return;
+
+    final playerId = settings.preferredPlayer;
+    if (playerId == null) {
+      await _openInternal(
+        context,
+        item,
+        videoUrl,
+        episode: episode,
+        preloadedStreams: streams,
+      );
+      return;
+    }
+
+    await _launchStream(
+      context,
+      streams.isEmpty
+          ? StreamResult(url: videoUrl, source: 'Direct')
+          : streams.first,
+      item,
+      videoUrl,
+      playerId,
+      episode: episode,
+      preloadedStreams: streams,
+    );
+  }
+
+  /// Hands [videoUrl] to the built-in player.
+  ///
+  /// Every fallback in this class ends here, so a stream list resolved once is
+  /// not thrown away when the external hand-off is the thing that failed.
+  Future<void> _openInternal(
+    BuildContext context,
+    MultimediaItem item,
+    String videoUrl, {
+    Episode? episode,
+    List<StreamResult> preloadedStreams = const <StreamResult>[],
+  }) async {
+    // Recheck after asynchronous lookups and external-player fallbacks.
+    if (_playerAlreadyUp(context)) return;
+
+    final List<StreamResult> resolvedStreams = List<StreamResult>.of(preloadedStreams);
+
+    // Multi-Engine Hindi-First Auto-Search on Play so player never fails on 1 dead server
+    if (resolvedStreams.isEmpty &&
+        !AppUtils.isLocalFile(videoUrl) &&
+        item.contentType != MultimediaContentType.livestream) {
+      bool isCanceled = false;
+      final dialog = LoadingDialog.open(
+        context,
         message: 'Searching Hindi & All 4 Engines...',
         onCancel: () => isCanceled = true,
       );

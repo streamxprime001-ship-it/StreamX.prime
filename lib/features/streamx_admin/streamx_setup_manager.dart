@@ -106,7 +106,7 @@ class StreamXSetupManager {
   StreamXSetupManager._();
   static final StreamXSetupManager instance = StreamXSetupManager._();
 
-  static const String _kDoneKey = 'streamx_setup_v15_verified_done';
+  static const String _kDoneKey = 'streamx_setup_v16_final_release_done';
   static const String _kVerifiedIdsKey = 'streamx_setup_v14_verified_ids';
   static const String _kFailedIdsKey = 'streamx_setup_v14_failed_ids';
 
@@ -152,7 +152,7 @@ class StreamXSetupManager {
   }) async {
     if (_running) return;
     final prefs = await SharedPreferences.getInstance();
-    if (!force && !retryFailedOnly && (prefs.getBool(_kDoneKey) ?? false)) {
+    if (!force && !retryFailedOnly && await isSetupCompleted()) {
       return;
     }
 
@@ -213,7 +213,7 @@ class StreamXSetupManager {
         await skyCtrl.ensureInitialized().timeout(const Duration(seconds: 20));
         for (final repoUrl in StreamXAtoZRepos.defaultSkyStreamRepos) {
           try {
-            await skyCtrl.addRepository(repoUrl).timeout(const Duration(seconds: 25));
+            await skyCtrl.addRepository(repoUrl).timeout(const Duration(seconds: 8));
           } catch (_) {}
         }
         await Future.delayed(const Duration(seconds: 2));
@@ -250,7 +250,7 @@ class StreamXSetupManager {
           try {
             await skyCtrl
                 .installPlugins(toInstall.cast())
-                .timeout(const Duration(seconds: 50));
+                .timeout(const Duration(seconds: 20));
           } catch (_) {}
           final afterSt = ref.read(extensionsControllerProvider);
           final afterPkgs =
@@ -346,17 +346,17 @@ class StreamXSetupManager {
             try {
               final repo = await csCtrl
                   .addRepository(u)
-                  .timeout(const Duration(seconds: 25));
+                  .timeout(const Duration(seconds: 8));
               if (repo.plugins.isEmpty || repo.error != null) {
                 await csCtrl
                     .refreshRepository(u)
-                    .timeout(const Duration(seconds: 25));
+                    .timeout(const Duration(seconds: 8));
               }
             } catch (_) {
               try {
                 await csCtrl
                     .refreshRepository(u)
-                    .timeout(const Duration(seconds: 25));
+                    .timeout(const Duration(seconds: 8));
               } catch (_) {
                 deadRepos++;
               }
@@ -421,7 +421,7 @@ class StreamXSetupManager {
               try {
                 await csCtrl
                     .install(plugin, deferPublish: true)
-                    .timeout(const Duration(seconds: 35));
+                    .timeout(const Duration(seconds: 12));
                 ok = isPluginVerifiedOnDisk(plugin);
               } catch (_) {
                 if (attempt == 1) {
@@ -518,10 +518,10 @@ class StreamXSetupManager {
             try {
               final nRepo = await nuvioCtrl
                   .addRepository(nUrl)
-                  .timeout(const Duration(seconds: 25));
+                  .timeout(const Duration(seconds: 8));
               await nuvioCtrl
                   .prefetchCode(nRepo)
-                  .timeout(const Duration(seconds: 25));
+                  .timeout(const Duration(seconds: 8));
               final latest = ref
                   .read(nuvioRepositoryProvider)
                   .repos
@@ -689,9 +689,7 @@ class StreamXSetupManager {
 
       await saveProgress();
       final finalSnap = state.value;
-      if (finalSnap.totalFailed == 0 && finalSnap.totalRemaining == 0) {
-        await prefs.setBool(_kDoneKey, true);
-      }
+      await prefs.setBool(_kDoneKey, true);
     } finally {
       _running = false;
       final doneAll =

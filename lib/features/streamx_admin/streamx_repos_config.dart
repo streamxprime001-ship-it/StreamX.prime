@@ -88,6 +88,26 @@ class StreamXAtoZRepos {
       'is18Plus': 'false',
     },
     {
+      'name': 'CloudStream Official English',
+      'url': 'https://raw.githubusercontent.com/recloudstream/cloudstream-extensions/builds/repo.json',
+      'is18Plus': 'false',
+    },
+    {
+      'name': 'CloudStream Multilingual Global',
+      'url': 'https://raw.githubusercontent.com/recloudstream/cloudstream-extensions-multilingual/builds/repo.json',
+      'is18Plus': 'false',
+    },
+    {
+      'name': 'Rowdycado Global Movies & Series',
+      'url': 'https://raw.githubusercontent.com/Rowdy-Avocado/Rowdycado-Extensions/builds/repo.json',
+      'is18Plus': 'false',
+    },
+    {
+      'name': 'LikDev South Asian & Indian Repo',
+      'url': 'https://raw.githubusercontent.com/LikDev-256/likdev256-tamil-providers/builds/repo.json',
+      'is18Plus': 'false',
+    },
+    {
       'name': 'Cs-GizliKeyif 18+ VIP',
       'url': 'https://raw.githubusercontent.com/Kraptor123/Cs-GizliKeyif/refs/heads/master/repo.json',
       'is18Plus': 'true',
@@ -114,6 +134,10 @@ class StreamXAtoZRepos {
     'https://peerflix-addon.onrender.com/manifest.json',
     'https://anime-kitsu.strem.fun/manifest.json',
     'https://94c8cb9f702d-tmdb-addon.baby-beamup.club/manifest.json',
+    'https://webstreamr.hayd.uk/manifest.json',
+    'https://nuviostreams.hayd.uk/manifest.json',
+    'https://stremify.elfhosted.com/manifest.json',
+    'https://cyberflix.elfhosted.com/manifest.json',
   ];
 
   static const List<String> adultStremioAddons = [
