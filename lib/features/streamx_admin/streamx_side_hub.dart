@@ -509,6 +509,59 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
                         fit: VlcVideoFit.contain,
                       ),
                     ),
+                              Positioned.fill(
+                                child: IgnorePointer(
+                                  child: ValueListenableBuilder<VlcPlayerValue>(
+                                    valueListenable: _vlc!,
+                                    builder: (context, v, _) {
+                                      if (v.isPlaying && !v.hasError) {
+                                        return const SizedBox.shrink();
+                                      }
+                                      return Center(
+                                        child: Container(
+                                          margin: const EdgeInsets.symmetric(horizontal: 24),
+                                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                                          decoration: BoxDecoration(
+                                            color: Colors.black.withValues(alpha: 0.78),
+                                            borderRadius: BorderRadius.circular(12),
+                                            border: Border.all(
+                                              color: v.hasError ? Colors.redAccent : const Color(0xFF00E5FF),
+                                            ),
+                                          ),
+                                          child: Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              if (!v.hasError)
+                                                const SizedBox(
+                                                  width: 20,
+                                                  height: 20,
+                                                  child: CircularProgressIndicator(
+                                                    strokeWidth: 2.2,
+                                                    color: Color(0xFF00E5FF),
+                                                  ),
+                                                )
+                                              else
+                                                const Icon(Icons.wifi_off_rounded, color: Colors.redAccent, size: 22),
+                                              const SizedBox(height: 6),
+                                              Text(
+                                                v.hasError
+                                                    ? 'Server is currently slow or busy.\nPlease select another channel.'
+                                                    : 'Connecting to channel server...',
+                                                textAlign: TextAlign.center,
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w600,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                  ),
+                                ),
+                              ),
                     Positioned(
                                 left: 10,
                                 top: 8,
