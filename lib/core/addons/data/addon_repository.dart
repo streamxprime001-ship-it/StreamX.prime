@@ -85,7 +85,7 @@ class AddonRepository extends _$AddonRepository {
       final prefs = await SharedPreferences.getInstance();
       if (prefs.getBool('streamx_stremio_discover_seeded_v1') == true) return;
       final existingUrls = state.addons.map((a) => a.manifestUrl).toSet();
-      for (final url in StreamXatoZRepos.defaultStremioAddons) {
+      for (final url in StreamXAtoZRepos.defaultStremioAddons) {
         if (!existingUrls.contains(url)) {
           try {
             await install(url);
