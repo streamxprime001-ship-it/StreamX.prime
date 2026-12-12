@@ -78,25 +78,59 @@ class DownloadLauncher {
         rawStreams.addAll(primaryStreams);
       } catch (_) {}
 
-      final allProviders = manager.getAllProviders();
-      int provPriority(SkyStreamProvider p) {
-        final n = '${p.name} ${p.packageName}'.toLowerCase();
-        if (n.contains('hindi') || n.contains('hdhub') || n.contains('4khd') ||
-            n.contains('uhd') || n.contains('vega') || n.contains('moviesmod') ||
-            n.contains('bolly') || n.contains('desire') || n.contains('katmovie')) return 0;
-        if (n.contains('nuvio') || n.contains('torrentio') || n.contains('mediafusion') ||
-            n.contains('comet') || n.contains('csx') || n.contains('phisher')) return 1;
-        return 2;
-      }
+      bool isAdultSource(String text) {
+      final t = text.toLowerCase();
+      return t.contains('18+') || t.contains('nsfw') || t.contains('adult') ||
+          t.contains('xxx') || t.contains('porn') || t.contains('gizli') ||
+          t.contains('dirty') || t.contains('hanime') || t.contains('xtreme');
+    }
 
-      final otherProviders = allProviders
-          .where((p) => p.packageName != provider?.packageName && p.hasSearch)
-          .toList()
-        ..sort((a, b) => provPriority(a).compareTo(provPriority(b)));
+    final primaryTag = '${provider?.name ?? ''} ${provider?.packageName ?? ''} ${item.provider ?? ''} ${item.title}';
+    final isAdultItem = isAdultSource(primaryTag);
 
-      final searchPool = otherProviders.take(36).toList();
-      final cleanTitle = item.title.toLowerCase().trim();
+    if (rawStreams.isEmpty && provider != null) {
+      try {
+        final det = await provider
+            .getDetails(resolveUrl)
+            .timeout(const Duration(seconds: 10));
+        if (det.episodes != null && det.episodes!.isNotEmpty) {
+          final epStreams = await provider
+              .loadStreams(det.episodes!.first.url)
+              .timeout(const Duration(seconds: 12));
+          rawStreams.addAll(epStreams);
+        }
+      } catch (_) {}
+    }
 
+    final allProviders = manager.getAllProviders();
+    int provPriority(SkyStreamProvider p) {
+      final n = '${p.name} ${p.packageName}'.toLowerCase();
+      if (n.contains('hindi') || n.contains('hdhub') || n.contains('4khd') ||
+          n.contains('uhd') || n.contains('vega') || n.contains('moviesmod') ||
+          n.contains('bolly') || n.contains('desire') || n.contains('katmovie') ||
+          n.contains('cnc') || n.contains('dram')) return 0;
+      if (n.contains('nuvio') || n.contains('torrentio') || n.contains('mediafusion') ||
+          n.contains('comet') || n.contains('csx') || n.contains('phisher')) return 1;
+      return 2;
+    }
+
+    final otherProviders = allProviders
+        .where((p) {
+          if (p.packageName == provider?.packageName || !p.hasSearch) return false;
+          final pAdult = isAdultSource('${p.name} ${p.packageName}');
+          return isAdultItem ? pAdult : !pAdult;
+        })
+        .toList()
+      ..sort((a, b) => provPriority(a).compareTo(provPriority(b)));
+
+    final searchPool = otherProviders.take(isAdultItem ? 12 : 36).toList();
+    final strippedTitle = item.title
+        .replaceAll(RegExp(r'\[[^\]]*\]'), ' ')
+        .replaceAll(RegExp(r'\s+'), ' ')
+        .trim();
+    final cleanTitle = strippedTitle.toLowerCase();
+
+    if (cleanTitle.length >= 3 && !(isAdultItem && rawStreams.isNotEmpty)) {
       for (int i = 0; i < searchPool.length; i += 9) {
         if (isCanceled || !context.mounted) return;
         final directCount = rawStreams.where((s) {
@@ -109,13 +143,24 @@ class DownloadLauncher {
         await Future.wait(batch.map((p) async {
           try {
             final results = await p
-                .search(item.title)
+                .search(strippedTitle)
                 .timeout(const Duration(seconds: 10));
             if (results.isEmpty) return;
-            final match = results.firstWhere(
-              (r) => r.title.toLowerCase().contains(cleanTitle),
-              orElse: () => results.first,
-            );
+            MultimediaItem? match;
+            for (final r in results) {
+              final rt = r.title
+                  .replaceAll(RegExp(r'\[[^\]]*\]'), ' ')
+                  .replaceAll(RegExp(r'\s+'), ' ')
+                  .trim()
+                  .toLowerCase();
+              if (rt == cleanTitle ||
+                  rt.contains(cleanTitle) ||
+                  (rt.length >= 4 && cleanTitle.contains(rt))) {
+                match = r;
+                break;
+              }
+            }
+            if (match == null) return;
             var found = await p
                 .loadStreams(match.url)
                 .timeout(const Duration(seconds: 12));
@@ -135,8 +180,9 @@ class DownloadLauncher {
           } catch (_) {}
         }));
       }
+    }
 
-      final directFiles = rawStreams.where((s) {
+    final directFiles = rawStreams.where((s) {
         final u = s.url.toLowerCase();
         return !u.contains('.m3u8') && !u.contains('.mpd') && !u.contains('playlist.m3u');
       }).toList();

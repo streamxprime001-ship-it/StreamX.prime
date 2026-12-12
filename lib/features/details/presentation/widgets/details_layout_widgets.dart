@@ -176,13 +176,14 @@ class DetailsActionButtons extends HookConsumerWidget {
       focusNode: playFocusNode,
       autofocus: true,
       onPressed:
-          (details != null &&
-              details!.episodes != null &&
-              details!.episodes!.isNotEmpty)
-          ? () async {
-              await ref
-                  .read(detailsControllerProvider(item.url).notifier)
-                  .handlePlayPress(context, details!);
+              ((details != null &&
+                      details!.episodes != null &&
+                      details!.episodes!.isNotEmpty) ||
+                  item.url.isNotEmpty)
+              ? () async {
+                  await ref
+                      .read(detailsControllerProvider(item.url).notifier)
+                      .handlePlayPress(context, details ?? item);
 
               // Phase 10 Fix: TV Focus restoration on return from player
               if (context.mounted && isTv) {

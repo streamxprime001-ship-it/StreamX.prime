@@ -13,6 +13,8 @@ import '../../../core/addons/models/addon_manifest.dart';
 import '../../../core/addons/models/addon_meta.dart';
 import '../../../core/addons/models/addon_stream_source.dart';
 import '../../../core/domain/entity/multimedia_item.dart';
+import '../../../core/extensions/base_provider.dart';
+import '../../../core/extensions/extension_manager.dart';
 import '../../../core/network/clearance/clearance.dart';
 import '../../../core/network/clearance/site_checks.dart';
 import '../../../core/services/download_service.dart';
@@ -80,6 +82,9 @@ class _AddonSourcesSheetState extends ConsumerState<AddonSourcesSheet> {
   final Map<String, ({Set<String> ids, AddonStreamProgress progress})> _reruns =
       {};
   final List<StreamSubscription<AddonStreamProgress>> _rerunSubs = [];
+  final List<AddonStreamSource> _engineStreams = [];
+  bool _engineSearching = false;
+  int _engineSearchToken = 0;
 
   /// When the add-ons were asked, on the checks' clock: the checks they meet
   /// from then on are the sheet's lines.
@@ -184,7 +189,11 @@ class _AddonSourcesSheetState extends ConsumerState<AddonSourcesSheet> {
     }
     if (_disposed) return;
 
-    setState(() => _result = const AddonStreamProgress(isLoading: true));
+    setState(() {
+      _result = const AddonStreamProgress(isLoading: true);
+      _engineStreams.clear();
+    });
+    unawaited(_searchAllEngines());
     await _sub?.cancel();
     for (final sub in _rerunSubs) {
       await sub.cancel();
@@ -231,14 +240,151 @@ class _AddonSourcesSheetState extends ConsumerState<AddonSourcesSheet> {
       ];
       loading = loading || rerun.progress.isLoading;
     }
+    final combinedStreams = <AddonStreamSource>[
+      ..._engineStreams,
+      ...streams,
+    ];
     return AddonStreamProgress(
-      streams: streams,
+      streams: combinedStreams,
       statuses: statuses,
       completedCount: _main.completedCount,
       totalCount: _main.totalCount,
-      isLoading: loading,
+      isLoading: loading || (_engineSearching && combinedStreams.isEmpty),
       error: _main.error,
     );
+  }
+
+  Future<void> _searchAllEngines() async {
+    final queryTitle = (widget.request.title ?? widget.item.title).trim();
+    if (queryTitle.isEmpty) return;
+
+    final token = ++_engineSearchToken;
+    _engineSearching = true;
+    final seenUrls = <String>{};
+
+    int provPriority(SkyStreamProvider p) {
+      final n = '${p.name} ${p.packageName}'.toLowerCase();
+      if (n.contains('cnc') || n.contains('dram') || n.contains('hindi') ||
+          n.contains('hdhub') || n.contains('4khd') || n.contains('vega') ||
+          n.contains('moviesmod') || n.contains('bolly') || n.contains('desire') ||
+          n.contains('likdev') || n.contains('indostream')) return 0;
+      if (n.contains('nuvio') || n.contains('phisher') || n.contains('csx') ||
+          n.contains('cinephile') || n.contains('rowdy')) return 1;
+      return 2;
+    }
+
+    try {
+      final manager = ref.read(extensionManagerProvider.notifier);
+      final providers = manager
+          .getAllProviders()
+          .where((p) {
+            if (!p.hasSearch) return false;
+            final n = '${p.name} ${p.packageName}'.toLowerCase();
+            return !n.contains('18+') && !n.contains('nsfw') && !n.contains('gizli');
+          })
+          .toList()
+        ..sort((a, b) => provPriority(a).compareTo(provPriority(b)));
+
+      final pool = providers.take(32).toList();
+      final cleanQuery = queryTitle
+          .replaceAll(RegExp(r'\(\d{4}\)'), '')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+      final lowerQuery = cleanQuery.toLowerCase();
+      final reqSeason = widget.request.season;
+      final reqEpisode = widget.request.episode;
+
+      for (int i = 0; i < pool.length; i += 8) {
+        if (_disposed || token != _engineSearchToken) return;
+        if (_engineStreams.length >= 18) break;
+
+        final batch = pool.skip(i).take(8).toList();
+        await Future.wait(batch.map((p) async {
+          try {
+            final results = await p
+                .search(cleanQuery)
+                .timeout(const Duration(seconds: 8));
+            if (results.isEmpty) return;
+
+            MultimediaItem? match;
+            for (final r in results) {
+              final rt = r.title
+                  .replaceAll(RegExp(r'\(\d{4}\)'), '')
+                  .replaceAll(RegExp(r'\s+'), ' ')
+                  .trim()
+                  .toLowerCase();
+              if (rt == lowerQuery ||
+                  rt.contains(lowerQuery) ||
+                  (rt.length >= 4 && lowerQuery.contains(rt))) {
+                match = r;
+                break;
+              }
+            }
+            if (match == null) return;
+
+            String targetUrl = match.url;
+            if (reqSeason != null && reqEpisode != null) {
+              final det = await p
+                  .getDetails(match.url)
+                  .timeout(const Duration(seconds: 8));
+              final eps = det.episodes;
+              if (eps != null && eps.isNotEmpty) {
+                final epMatch = eps.where((e) =>
+                    (e.season == reqSeason || e.season == 0) &&
+                    e.episode == reqEpisode);
+                if (epMatch.isNotEmpty) {
+                  targetUrl = epMatch.first.url;
+                } else if (reqEpisode > 0 && reqEpisode <= eps.length) {
+                  targetUrl = eps[reqEpisode - 1].url;
+                }
+              }
+            }
+
+            var found = await p
+                .loadStreams(targetUrl)
+                .timeout(const Duration(seconds: 10));
+            if (found.isEmpty && targetUrl == match.url) {
+              final det = await p
+                  .getDetails(match.url)
+                  .timeout(const Duration(seconds: 8));
+              if (det.episodes != null && det.episodes!.isNotEmpty) {
+                found = await p
+                    .loadStreams(det.episodes!.first.url)
+                    .timeout(const Duration(seconds: 10));
+              }
+            }
+
+            if (found.isNotEmpty && !_disposed && token == _engineSearchToken) {
+              final added = <AddonStreamSource>[];
+              for (final s in found) {
+                if (s.url.isEmpty || !seenUrls.add(s.url)) continue;
+                added.add(AddonStreamSource(
+                  addonId: 'engine_${p.packageName}',
+                  addonName: p.name,
+                  url: s.url,
+                  name: s.source,
+                  title: match.title,
+                  proxyHeaders: s.headers,
+                ));
+              }
+              if (added.isNotEmpty && mounted) {
+                setState(() {
+                  _engineStreams.addAll(added);
+                  _result = _merged();
+                });
+              }
+            }
+          } catch (_) {}
+        }));
+      }
+    } finally {
+      if (!_disposed && token == _engineSearchToken && mounted) {
+        setState(() {
+          _engineSearching = false;
+          _result = _merged();
+        });
+      }
+    }
   }
 
   /// [check] cleared: the add-ons that met it and had answered are asked
@@ -276,21 +422,26 @@ class _AddonSourcesSheetState extends ConsumerState<AddonSourcesSheet> {
     );
   }
 
-  List<AddonStreamSource> get _visible => _result.streams
-      .where((s) {
-        if (_hdOnly && s.qualityScore < 1080) return false;
-        if (_downloadMode && (!s.isDirect || s.url == null)) {
-          return false;
-        }
-        if (!s.matchesQuery(_searchQuery)) return false;
-        return switch (_kind) {
-          _KindFilter.all => true,
-          _KindFilter.direct => s.isDirect,
-          _KindFilter.torrent => s.isTorrent,
-          _KindFilter.external => s.isExternal,
-        };
-      })
-      .toList(growable: false);
+  List<AddonStreamSource> get _visible {
+    final base = _result.streams.where((s) {
+      if (_hdOnly && s.qualityScore < 1080) return false;
+      if (_downloadMode && (!s.isDirect || s.url == null)) {
+        return false;
+      }
+      if (!s.matchesQuery(_searchQuery)) return false;
+      return switch (_kind) {
+        _KindFilter.all => true,
+        _KindFilter.direct => s.isDirect,
+        _KindFilter.torrent => s.isTorrent,
+        _KindFilter.external => s.isExternal,
+      };
+    }).toList(growable: false);
+
+    final compact = base.where((s) => !s.isOversizedMobile).toList(growable: false);
+    final chosen = compact.isNotEmpty ? compact : base;
+    final sorted = chosen.toList()..sort((a, b) => b.score.compareTo(a.score));
+    return sorted;
+  }
 
   List<AddonStreamSource> get _playable =>
       _visible.where((s) => s.isPlayable).toList(growable: false);

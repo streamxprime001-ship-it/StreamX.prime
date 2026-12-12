@@ -254,15 +254,22 @@ List<StreamResult> sortStreamsByQuality(
     return streams;
   }
 
+  bool isOversizedLabel(String label) {
+    final m = RegExp(r'(\d+(?:[.,]\d+)?)\s*gi?b\b', caseSensitive: false)
+        .firstMatch(label);
+    if (m == null) return false;
+    final gb = double.tryParse(m.group(1)!.replaceAll(',', '.')) ?? 0;
+    return gb > 4.5;
+  }
+
   final prefRank = preference.rank;
   final indexed = streams.asMap().entries.map((e) {
     final quality = _qualityOf(e.value);
+    final heavyPenalty = isOversizedLabel(e.value.source) ? 50 : 0;
     return (
       index: e.key,
       stream: e.value,
-      // An adaptive stream plays at the preference, so it ranks with the
-      // links labelled with it, after them.
-      key: quality.adaptive ? 0 : _sortKey(quality.tier, prefRank),
+      key: (quality.adaptive ? 0 : _sortKey(quality.tier, prefRank)) + heavyPenalty,
       behind: quality.adaptive ? 1 : 0,
     );
   }).toList();

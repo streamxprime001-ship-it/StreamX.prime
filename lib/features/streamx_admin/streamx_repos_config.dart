@@ -108,6 +108,16 @@ class StreamXAtoZRepos {
       'is18Plus': 'false',
     },
     {
+      'name': 'HindFlix Bollywood & Dramas Repo',
+      'url': 'https://raw.githubusercontent.com/HINDFLIX/hindflix-providers/builds/repo.json',
+      'is18Plus': 'false',
+    },
+    {
+      'name': 'Hexated Asian & Pakistani Dramas',
+      'url': 'https://raw.githubusercontent.com/hexated/cloudstream-extensions-hexated/builds/repo.json',
+      'is18Plus': 'false',
+    },
+    {
       'name': 'Cs-GizliKeyif 18+ VIP',
       'url': 'https://raw.githubusercontent.com/Kraptor123/Cs-GizliKeyif/refs/heads/master/repo.json',
       'is18Plus': 'true',

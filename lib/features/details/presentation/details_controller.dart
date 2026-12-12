@@ -720,9 +720,15 @@ class DetailsController extends _$DetailsController {
     }
 
     if (state.isMovie) {
-      await ref
-          .read(playbackLauncherProvider)
-          .play(context, details.episodes!.first.url, baseItem: details);
+      final movieUrl =
+          (details.episodes != null && details.episodes!.isNotEmpty)
+              ? details.episodes!.first.url
+              : (details.url.isNotEmpty ? details.url : itemUrl);
+      if (movieUrl.isNotEmpty) {
+        await ref
+            .read(playbackLauncherProvider)
+            .play(context, movieUrl, baseItem: details);
+      }
       return;
     }
 
@@ -740,7 +746,18 @@ class DetailsController extends _$DetailsController {
         await ref
             .read(playbackLauncherProvider)
             .play(context, ep.url, baseItem: details);
+        return;
       }
+    }
+
+    final fallbackUrl =
+        (details.episodes != null && details.episodes!.isNotEmpty)
+            ? details.episodes!.first.url
+            : (details.url.isNotEmpty ? details.url : itemUrl);
+    if (fallbackUrl.isNotEmpty) {
+      await ref
+          .read(playbackLauncherProvider)
+          .play(context, fallbackUrl, baseItem: details);
     }
   }
 }

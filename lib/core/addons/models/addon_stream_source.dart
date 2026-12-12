@@ -467,23 +467,27 @@ class AddonStreamSource {
   /// bundled torrent server — unlike a browser client, a 4K torrent is not
   /// second-class here. Direct links still get a head start for instant
   /// playback, cached debrid links more so, and CAM rips are buried.
+  bool get isOversizedMobile =>
+      sizeBytes != null && sizeBytes! > 4831838208; // > 4.5 GB
+
   int get score {
     var value = 0;
-    if (isCachedDebrid) value += 70;
-    if (isDirect) value += 45;
+    if (isCachedDebrid) value += 90;
+    if (isDirect) value += 125;
 
     final quality = qualityScore;
     if (quality >= 2160) {
-      value += 140;
+      value += 70;
     } else if (quality >= 1440) {
-      value += 110;
+      value += 95;
     } else if (quality >= 1080) {
-      value += 85;
+      value += 135;
     } else if (quality >= 720) {
-      value += 45;
+      value += 115;
+    } else {
+      value += 60;
     }
 
-    // No boost for HDR: every SkyStream path shows it washed out (P1 spec 6).
     if (isCam) value -= 150;
 
     final seeds = seeders;
@@ -491,11 +495,15 @@ class AddonStreamSource {
 
     final bytes = sizeBytes;
     if (bytes != null) {
-      value += (bytes / (1024 * 1024 * 1024)).clamp(0, 20).round();
+      final gb = bytes / (1024 * 1024 * 1024);
+      if (gb > 4.5) {
+        value -= 350;
+      } else if (gb >= 0.35 && gb <= 3.5) {
+        value += 35;
+      }
     }
     return value;
   }
-}
 
 /// Distinct provider / add-on labels for a sources-sheet chip rail.
 ///
