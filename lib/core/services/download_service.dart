@@ -190,14 +190,14 @@ class DownloadService {
     await FileDownloader()
         .configure(
           globalConfig: [
-            (Config.requestTimeout, const Duration(seconds: 100)),
+            (Config.requestTimeout, const Duration(seconds: 180)),
             (
               Config.holdingQueue,
               (
                 _ref
                     .read(storageServiceProvider)
                     .getDownloadConcurrency()
-                    .clamp(1, 10),
+                    .clamp(4, 10),
                 2,
                 1,
               ),
@@ -538,7 +538,7 @@ class DownloadService {
     await storage.setDownloadConcurrency(maxConcurrent);
     await storage.setDownloadChunks(chunks);
     await FileDownloader().configure(
-      globalConfig: [(Config.holdingQueue, (maxConcurrent.clamp(1, 10), 2, 1))],
+      globalConfig: [(Config.holdingQueue, (maxConcurrent.clamp(4, 10), 2, 1))],
     );
   }
 

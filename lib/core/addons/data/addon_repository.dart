@@ -6,6 +6,7 @@ import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../models/addon_manifest.dart';
+import '../../../features/streamx_admin/streamx_repos_config.dart';
 import 'addon_client.dart';
 
 part 'addon_repository.g.dart';
@@ -69,6 +70,7 @@ class AddonRepository extends _$AddonRepository {
         }
       }
       state = AddonsState(addons: addons, isLoading: false);
+      unawaited(_seedDefaultDiscoverAddons());
       // Manifests can change (new catalogs, renamed rows), but the refresh is
       // not started from here: the launch runs [autoUpdate] once for every
       // extension system, and a second pass would fetch everything twice.
@@ -76,6 +78,22 @@ class AddonRepository extends _$AddonRepository {
       if (kDebugMode) debugPrint('[AddonRepository] load failed: $error');
       state = const AddonsState(addons: [], isLoading: false);
     }
+  }
+
+  Future<void> _seedDefaultDiscoverAddons() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      if (prefs.getBool('streamx_stremio_discover_seeded_v1') == true) return;
+      final existingUrls = state.addons.map((a) => a.manifestUrl).toSet();
+      for (final url in StreamXatoZRepos.defaultStremioAddons) {
+        if (!existingUrls.contains(url)) {
+          try {
+            await install(url);
+          } catch (_) {}
+        }
+      }
+      await prefs.setBool('streamx_stremio_discover_seeded_v1', true);
+    } catch (_) {}
   }
 
   Future<void> _persist(List<ManagedAddon> addons) async {

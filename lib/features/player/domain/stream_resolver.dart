@@ -300,40 +300,104 @@ Future<ResolvedPlayback> resolvePlayback({
   final preloaded = preloadedStreams ?? const <StreamResult>[];
   // A Stremio item's links come from the add-on it came from (Stremio direct
   // play) - for an episode after the first too - never from a plugin.
-  final addon = _addonOf(read, item);
-  final provider = _resolveProvider(read, item);
-  if (provider == null && addon == null && preloaded.isEmpty) {
-    throw const StreamResolutionException(StreamResolutionFailure.noProvider);
-  }
-  if (videoUrl.isEmpty && preloaded.isEmpty) {
-    throw const StreamResolutionException(
-      StreamResolutionFailure.nothingToPlay,
-    );
-  }
-
-  // A list handed in is a choice the viewer already made: the sheets put the
-  // tapped source first and have ranked the rest themselves. An add-on's
-  // answer comes ranked too, best first, as its Play button would play it.
-  final handPicked = preloaded.isNotEmpty;
-  final ranked = handPicked || addon != null;
-
-  List<StreamResult> raw;
-  if (handPicked) {
-    raw = preloaded;
-  } else if (addon != null) {
-    raw = await _addonStreams(read, addon, item, videoUrl);
-  } else {
-    try {
-      raw = await provider!.loadStreams(videoUrl);
-    } on ExtensionScreenEnded {
-      throw const StreamResolutionException(StreamResolutionFailure.extensionScreen);
-    } catch (e) {
-      throw StreamResolutionException(
-        StreamResolutionFailure.loadFailed,
-        detail: '$e',
+    final addon = _addonOf(read, item);
+    final provider = _resolveProvider(read, item);
+    final allInstalledProviders = read(extensionManagerProvider.notifier).getAllProviders();
+    if (provider == null && addon == null && preloaded.isEmpty && allInstalledProviders.isEmpty) {
+      throw const StreamResolutionException(StreamResolutionFailure.noProvider);
+    }
+    if (videoUrl.isEmpty && preloaded.isEmpty && item.title.trim().isEmpty) {
+      throw const StreamResolutionException(
+        StreamResolutionFailure.nothingToPlay,
       );
     }
-  }
+    final handPicked = preloaded.isNotEmpty;
+    final ranked = handPicked || addon != null;
+    List<StreamResult> raw = <StreamResult>[];
+    if (handPicked) {
+      raw = preloaded;
+    } else if (addon != null) {
+      try {
+        raw = await _addonStreams(read, addon, item, videoUrl)
+            .timeout(const Duration(seconds: 10));
+      } catch (_) {}
+    } else if (provider != null && videoUrl.isNotEmpty) {
+      try {
+        raw = await provider.loadStreams(videoUrl)
+            .timeout(const Duration(seconds: 10));
+      } on ExtensionScreenEnded {
+        throw const StreamResolutionException(StreamResolutionFailure.extensionScreen);
+      } catch (_) {}
+    }
+
+    // Multi-engine parallel fallback for 18+ catalog items, All (Auto), & Pakistani/Asian Dramas
+    if (raw.isEmpty && !(isCancelled?.call() ?? false)) {
+      bool isAdultTag(String text) {
+        final t = text.toLowerCase();
+        return t.contains('18+') || t.contains('nsfw') || t.contains('adult') ||
+            t.contains('xxx') || t.contains('porn') || t.contains('gizli') ||
+            t.contains('dirty') || t.contains('hanime') || t.contains('xtreme') ||
+            t.contains('nude') || t.contains('sexy');
+      }
+      final tag = '${provider?.name ?? ''} ${provider?.packageName ?? ''} ${item.provider ?? ''} ${item.addonUrl ?? ''} ${item.title}';
+      final isAdultItem = isAdultTag(tag);
+      final cleanQuery = item.title
+          .replaceAll(RegExp(r'\[[^\]]*\]'), ' ')
+          .replaceAll(RegExp(r'\([^)]*\)'), ' ')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+      final lowerQuery = cleanQuery.toLowerCase();
+      final targetEp = item.episodes?.firstWhereOrNull((e) => e.url == videoUrl)?.episode;
+
+      int provRank(SkyStreamProvider p) {
+        final n = '${p.name} ${p.packageName}'.toLowerCase();
+        if (isAdultItem) return isAdultTag(n) ? 0 : 9;
+        if (n.contains('hind') || n.contains('hexat') || n.contains('cnc') ||
+            n.contains('hdhub') || n.contains('vega') || n.contains('moviesdrive') ||
+            n.contains('4khd') || n.contains('phisher') || n.contains('csx')) return 0;
+        if (n.contains('nuvio') || n.contains('torrentio') || n.contains('comet')) return 1;
+        return 2;
+      }
+
+      final candidates = allInstalledProviders
+          .where((p) => p.packageName != provider?.packageName && (isAdultItem ? isAdultTag('${p.name} ${p.packageName}') : !isAdultTag('${p.name} ${p.packageName}')))
+          .toList()
+        ..sort((a, b) => provRank(a).compareTo(provRank(b)));
+
+      if (lowerQuery.length >= 2 && candidates.isNotEmpty) {
+        final foundAll = <StreamResult>[];
+        await Future.wait(candidates.take(isAdultItem ? 14 : 18).map((p) async {
+          try {
+            final results = await p.search(cleanQuery).timeout(const Duration(seconds: 6));
+            if (results.isEmpty) return;
+            MultimediaItem? match;
+            for (final r in results) {
+              final rt = r.title.toLowerCase().trim();
+              if (rt == lowerQuery || rt.contains(lowerQuery) || (rt.length >= 4 && lowerQuery.contains(rt))) {
+                match = r;
+                break;
+              }
+            }
+            match ??= isAdultItem ? results.first : null;
+            if (match == null) return;
+            var streams = await p.loadStreams(match.url).timeout(const Duration(seconds: 7));
+            if (streams.isEmpty) {
+              final det = await p.getDetails(match.url).timeout(const Duration(seconds: 6));
+              if (det.episodes != null && det.episodes!.isNotEmpty) {
+                final epItem = det.episodes!.firstWhereOrNull((e) => targetEp != null && e.episode == targetEp) ?? det.episodes!.first;
+                streams = await p.loadStreams(epItem.url).timeout(const Duration(seconds: 7));
+              }
+            }
+            if (streams.isNotEmpty) {
+              foundAll.addAll(streams);
+            }
+          } catch (_) {}
+        }));
+        if (foundAll.isNotEmpty) {
+          raw = foundAll;
+        }
+      }
+    }
   if (isCancelled?.call() ?? false) {
     throw const StreamResolutionException(StreamResolutionFailure.cancelled);
   }

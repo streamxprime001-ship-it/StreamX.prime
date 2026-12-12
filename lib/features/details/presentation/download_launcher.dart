@@ -92,11 +92,11 @@ class DownloadLauncher {
       try {
         final det = await provider
             .getDetails(resolveUrl)
-            .timeout(const Duration(seconds: 10));
+            .timeout(const Duration(seconds: 6));
         if (det.episodes != null && det.episodes!.isNotEmpty) {
           final epStreams = await provider
               .loadStreams(det.episodes!.first.url)
-              .timeout(const Duration(seconds: 12));
+              .timeout(const Duration(seconds: 6));
           rawStreams.addAll(epStreams);
         }
       } catch (_) {}
@@ -123,7 +123,7 @@ class DownloadLauncher {
         .toList()
       ..sort((a, b) => provPriority(a).compareTo(provPriority(b)));
 
-    final searchPool = otherProviders.take(isAdultItem ? 12 : 36).toList();
+    final searchPool = otherProviders.take(isAdultItem ? 12 : 16).toList();
     final strippedTitle = item.title
         .replaceAll(RegExp(r'\[[^\]]*\]'), ' ')
         .replaceAll(RegExp(r'\s+'), ' ')
@@ -131,7 +131,7 @@ class DownloadLauncher {
     final cleanTitle = strippedTitle.toLowerCase();
 
     if (cleanTitle.length >= 3 && !(isAdultItem && rawStreams.isNotEmpty)) {
-      for (int i = 0; i < searchPool.length; i += 9) {
+      for (int i = 0; i < searchPool.length; i += 16) {
         if (isCanceled || !context.mounted) return;
         final directCount = rawStreams.where((s) {
           final u = s.url.toLowerCase();
@@ -139,12 +139,12 @@ class DownloadLauncher {
         }).length;
         if (directCount >= 14) break;
 
-        final batch = searchPool.skip(i).take(9).toList();
+        final batch = searchPool.skip(i).take(16).toList();
         await Future.wait(batch.map((p) async {
           try {
             final results = await p
                 .search(strippedTitle)
-                .timeout(const Duration(seconds: 10));
+                .timeout(const Duration(seconds: 6));
             if (results.isEmpty) return;
             MultimediaItem? match;
             for (final r in results) {
@@ -163,15 +163,15 @@ class DownloadLauncher {
             if (match == null) return;
             var found = await p
                 .loadStreams(match.url)
-                .timeout(const Duration(seconds: 12));
+                .timeout(const Duration(seconds: 6));
             if (found.isEmpty) {
               final det = await p
                   .getDetails(match.url)
-                  .timeout(const Duration(seconds: 10));
+                  .timeout(const Duration(seconds: 6));
               if (det.episodes != null && det.episodes!.isNotEmpty) {
                 found = await p
                     .loadStreams(det.episodes!.first.url)
-                    .timeout(const Duration(seconds: 12));
+                    .timeout(const Duration(seconds: 6));
               }
             }
             if (found.isNotEmpty) {
@@ -187,7 +187,7 @@ class DownloadLauncher {
         return !u.contains('.m3u8') && !u.contains('.mpd') && !u.contains('playlist.m3u');
       }).toList();
 
-      final candidates = directFiles.isNotEmpty ? directFiles : rawStreams;
+      final candidates = directFiles;
 
       bool isOversizedOr4K(StreamResult s) {
         final label = s.toString().toLowerCase();
