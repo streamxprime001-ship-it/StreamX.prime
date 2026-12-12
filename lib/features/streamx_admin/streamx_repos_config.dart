@@ -138,6 +138,10 @@ class StreamXAtoZRepos {
     'https://nuviostreams.hayd.uk/manifest.json',
     'https://stremify.elfhosted.com/manifest.json',
     'https://cyberflix.elfhosted.com/manifest.json',
+    'https://tmdb.elfhosted.com/manifest.json',
+    'https://streaming-catalogs.elfhosted.com/manifest.json',
+    'https://trakt.dexter21767.com/manifest.json',
+    'https://oriental-catalog.elfhosted.com/manifest.json',
   ];
 
   static const List<String> adultStremioAddons = [

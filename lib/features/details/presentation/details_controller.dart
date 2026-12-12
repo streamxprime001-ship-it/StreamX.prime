@@ -292,64 +292,138 @@ class DetailsController extends _$DetailsController {
         return;
       }
 
+      final allProviders = manager.getAllProviders();
       SkyStreamProvider? provider;
-      if (item.provider != null) {
-        try {
-          provider = manager.getAllProviders().firstWhere(
-            (p) => p.packageName == item.provider || p.name == item.provider,
-          );
-        } catch (e) {
-          if (kDebugMode) debugPrint('DetailsController.loadDetails: $e');
+      final rawProv = item.provider?.trim() ?? '';
+      if (rawProv.isNotEmpty) {
+        final lowProv = rawProv.toLowerCase();
+        for (final p in allProviders) {
+          if (p.packageName == rawProv ||
+              p.name == rawProv ||
+              p.packageName.toLowerCase() == lowProv ||
+              p.name.toLowerCase() == lowProv ||
+              p.packageName.toLowerCase().endsWith('|$lowProv')) {
+            provider = p;
+            break;
+          }
         }
+      } else {
+        provider = active;
       }
 
-      provider ??= active;
-
       if (provider != null) {
-        final fetchedItem = await provider.getDetails(item.url);
-        if (!ref.mounted) return;
+        try {
+          final fetchedItem = await provider
+              .getDetails(item.url)
+              .timeout(const Duration(seconds: 15));
+          if (!ref.mounted) return;
 
-        final withProvider = fetchedItem.copyWith(
-          provider: provider.packageName,
-          tmdbId: fetchedItem.tmdbId ?? item.tmdbId,
-          imdbId: fetchedItem.imdbId ?? item.imdbId,
-        );
+          final withProvider = fetchedItem.copyWith(
+            title: fetchedItem.title.trim().isNotEmpty
+                ? fetchedItem.title
+                : item.title,
+            provider: provider.packageName,
+            tmdbId: fetchedItem.tmdbId ?? item.tmdbId,
+            imdbId: fetchedItem.imdbId ?? item.imdbId,
+          );
 
-        // Immediately render the UI with raw provider details so it's not blocked
+          final sortedEpisodes = _processEpisodes(
+            withProvider.episodes,
+            withProvider,
+            isInitial: true,
+          );
+          state = state.copyWith(
+            details: AsyncData(withProvider.copyWith(episodes: sortedEpisodes)),
+            item: withProvider.copyWith(episodes: sortedEpisodes),
+          );
+
+          unawaited(_resolveMetadataInBackground(withProvider));
+        } catch (_) {
+          if (!ref.mounted) return;
+          final keptItem = item.copyWith(provider: provider.packageName);
+          final sortedEpisodes = _processEpisodes(
+            keptItem.episodes,
+            keptItem,
+            isInitial: true,
+          );
+          state = state.copyWith(
+            details: AsyncData(keptItem.copyWith(episodes: sortedEpisodes)),
+            item: keptItem.copyWith(episodes: sortedEpisodes),
+          );
+        }
+      } else if (rawProv.isNotEmpty) {
         final sortedEpisodes = _processEpisodes(
-          withProvider.episodes,
-          withProvider,
+          item.episodes,
+          item,
           isInitial: true,
         );
         state = state.copyWith(
-          details: AsyncData(withProvider.copyWith(episodes: sortedEpisodes)),
-          item: withProvider.copyWith(episodes: sortedEpisodes),
+          details: AsyncData(item.copyWith(episodes: sortedEpisodes)),
+          item: item.copyWith(episodes: sortedEpisodes),
         );
-
-        // Run Metadata Resolution in background silently (fire-and-forget).
-        unawaited(_resolveMetadataInBackground(withProvider));
       } else {
-        // Auto-resolve across ALL installed providers (CloudStream + SkyStream + Nuvio + Stremio)
-        final allProviders = manager.getAllProviders();
+        String normTitle(String raw) => raw
+            .toLowerCase()
+            .replaceAll(RegExp(r'\(\d{4}\)'), '')
+            .replaceAll(RegExp(r'[^a-z0-9\s]'), ' ')
+            .replaceAll(RegExp(r'\s+'), ' ')
+            .trim();
+
+        bool isAdultProv(SkyStreamProvider p) {
+          final n = '${p.name} ${p.packageName}'.toLowerCase();
+          return n.contains('18') ||
+              n.contains('nsfw') ||
+              n.contains('adult') ||
+              n.contains('xxx') ||
+              n.contains('porn') ||
+              n.contains('jav') ||
+              n.contains('hentai');
+        }
+
+        final targetNorm = normTitle(item.title);
+        final searchPool = allProviders
+            .where((p) => p.hasSearch && !isAdultProv(p))
+            .take(8)
+            .toList();
+
         MultimediaItem? autoFetched;
         SkyStreamProvider? matchedProv;
-        for (final p in allProviders) {
-          try {
-            final results = await p.search(item.title);
-            if (!ref.mounted) return;
-            if (results.isNotEmpty) {
-              matchedProv = p;
-              autoFetched = await p.getDetails(results.first.url);
-              break;
-            }
-          } catch (_) {}
+
+        for (int i = 0; i < searchPool.length; i += 4) {
+          if (!ref.mounted || autoFetched != null) break;
+          final batch = searchPool.skip(i).take(4).toList();
+          await Future.wait(batch.map((p) async {
+            if (autoFetched != null) return;
+            try {
+              final results = await p
+                  .search(item.title)
+                  .timeout(const Duration(seconds: 6));
+              for (final r in results) {
+                if (normTitle(r.title) != targetNorm) continue;
+                if (item.year != null &&
+                    r.year != null &&
+                    (item.year! - r.year!).abs() > 1) {
+                  continue;
+                }
+                final det = await p
+                    .getDetails(r.url)
+                    .timeout(const Duration(seconds: 8));
+                if (autoFetched == null) {
+                  matchedProv = p;
+                  autoFetched = det;
+                }
+                break;
+              }
+            } catch (_) {}
+          }));
         }
+
         if (!ref.mounted) return;
         if (autoFetched != null && matchedProv != null) {
-          final withProvider = autoFetched.copyWith(
-            provider: matchedProv.packageName,
-            tmdbId: autoFetched.tmdbId ?? item.tmdbId,
-            imdbId: autoFetched.imdbId ?? item.imdbId,
+          final withProvider = autoFetched!.copyWith(
+            provider: matchedProv!.packageName,
+            tmdbId: autoFetched!.tmdbId ?? item.tmdbId,
+            imdbId: autoFetched!.imdbId ?? item.imdbId,
           );
           final sortedEpisodes = _processEpisodes(
             withProvider.episodes,
@@ -362,12 +436,15 @@ class DetailsController extends _$DetailsController {
           );
           unawaited(_resolveMetadataInBackground(withProvider));
         } else {
-          // Fallback: show item details directly instead of throwing error
-          final fallbackProv = allProviders.isNotEmpty ? allProviders.first.packageName : null;
-          final fallbackItem = item.copyWith(provider: fallbackProv);
+          final fallbackItem = item.copyWith(provider: null);
+          final sortedEpisodes = _processEpisodes(
+            fallbackItem.episodes,
+            fallbackItem,
+            isInitial: true,
+          );
           state = state.copyWith(
-            details: AsyncData(fallbackItem),
-            item: fallbackItem,
+            details: AsyncData(fallbackItem.copyWith(episodes: sortedEpisodes)),
+            item: fallbackItem.copyWith(episodes: sortedEpisodes),
           );
         }
       }

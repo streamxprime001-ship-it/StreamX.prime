@@ -435,23 +435,13 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
                           fontWeight: FontWeight.w700,
                         ),
                       ),
-                      const SizedBox(height: 18),
-                      TextButton(
-                        onPressed: () async {
-                          await StreamXSetupManager.instance
-                              .markSkippedOrAccepted();
-                          if (mounted) {
-                            setState(() {
-                              _setup = false;
-                            });
-                          }
-                        },
-                        child: const Text(
-                          'Skip',
-                          style: TextStyle(
-                            color: Colors.white54,
-                            fontSize: 12,
-                          ),
+                      const SizedBox(height: 16),
+                      const Text(
+                        'Please wait (max 3 mins) — runs only once on first launch.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white54,
+                          fontSize: 12,
                         ),
                       ),
                     ],

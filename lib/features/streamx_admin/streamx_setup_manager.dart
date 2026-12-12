@@ -362,7 +362,7 @@ class StreamXSetupManager {
               }
             }
           }));
-          await Future.delayed(const Duration(milliseconds: 80));
+          await Future.delayed(const Duration(milliseconds: 140));
         }
 
         final csState = ref.read(cloudStreamRepositoryProvider);
@@ -463,7 +463,43 @@ class StreamXSetupManager {
             ),
           );
           if (i % 16 == 0) {
-            csCtrl.flushPublish();
+            // Auto-retry pass ONLY for failed plugins (skips already verified ones)
+      final retryCs = allPlugins.where((p) => !isPluginVerifiedOnDisk(p)).toList();
+      if (retryCs.isNotEmpty && DateTime.now().isBefore(setupDeadline)) {
+        _updateEngine(
+          'CloudStream',
+          (c) => c.copyWith(
+            currentItem: 'Retrying ${retryCs.length} remaining plugins...',
+            banner: '2/4 CloudStream: Retrying ${retryCs.length} remaining...',
+          ),
+        );
+        for (int i = 0; i < retryCs.length; i += 2) {
+          if (DateTime.now().isAfter(setupDeadline)) break;
+          final chunk = retryCs.skip(i).take(2).toList();
+          await Future.wait(chunk.map((plugin) async {
+            final key = 'cs:${plugin.repositoryUrl}|${plugin.internalName}';
+            if (isPluginVerifiedOnDisk(plugin)) {
+              verifiedSet.add(key);
+              failedSet.remove(key);
+              return;
+            }
+            try {
+              await csCtrl
+                  .install(plugin, deferPublish: true)
+                  .timeout(const Duration(seconds: 15));
+              if (isPluginVerifiedOnDisk(plugin)) {
+                verifiedSet.add(key);
+                failedSet.remove(key);
+              }
+            } catch (_) {}
+          }));
+          await Future.delayed(const Duration(milliseconds: 140));
+        }
+        verifiedCount = allPlugins.where((p) => isPluginVerifiedOnDisk(p)).length;
+        failedCount = (allPlugins.length - verifiedCount).clamp(0, allPlugins.length);
+      }
+
+      csCtrl.flushPublish();
             await saveProgress();
           }
         }
