@@ -155,7 +155,6 @@ class StreamXAtoZRepos {
   ];
 
   static const List<String> adultStremioAddons = [
-    'https://dirty-pink.ers.pw/manifest.json',
     'https://hanime-stremio.onrender.com/manifest.json',
     'https://xtremestream.elfhosted.com/manifest.json',
   ];
