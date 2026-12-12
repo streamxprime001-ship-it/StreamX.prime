@@ -407,8 +407,8 @@ class StreamXSetupManager {
               '2/4 CloudStream: Installing ${pendingPlugins.length} Plugins...',
         );
 
-        for (int i = 0; i < pendingPlugins.length; i += 4) {
-          final chunk = pendingPlugins.skip(i).take(4).toList();
+        for (int i = 0; i < pendingPlugins.length; i += 2) {
+          final chunk = pendingPlugins.skip(i).take(2).toList();
           await Future.wait(chunk.map((plugin) async {
             final key = 'cs:${plugin.repositoryUrl}|${plugin.internalName}';
             if (isPluginVerifiedOnDisk(plugin)) {
@@ -464,14 +464,15 @@ class StreamXSetupManager {
           );
           if (i % 16 == 0) {
             // Auto-retry pass ONLY for failed plugins (skips already verified ones)
+      final setupDeadline = DateTime.now().add(const Duration(minutes: 2, seconds: 35));
       final retryCs = allPlugins.where((p) => !isPluginVerifiedOnDisk(p)).toList();
       if (retryCs.isNotEmpty && DateTime.now().isBefore(setupDeadline)) {
         _updateEngine(
           'CloudStream',
           (c) => c.copyWith(
             currentItem: 'Retrying ${retryCs.length} remaining plugins...',
-            banner: '2/4 CloudStream: Retrying ${retryCs.length} remaining...',
-          ),
+            ),
+          banner: '2/4 CloudStream: Retrying ${retryCs.length} remaining...',
         );
         for (int i = 0; i < retryCs.length; i += 2) {
           if (DateTime.now().isAfter(setupDeadline)) break;
