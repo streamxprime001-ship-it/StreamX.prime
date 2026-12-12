@@ -504,6 +504,7 @@ class AddonStreamSource {
     }
     return value;
   }
+}
 
 /// Distinct provider / add-on labels for a sources-sheet chip rail.
 ///
