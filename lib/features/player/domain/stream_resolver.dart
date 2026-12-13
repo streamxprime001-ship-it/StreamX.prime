@@ -340,11 +340,23 @@ Future<ResolvedPlayback> resolvePlayback({
           .trim();
     }
 
-    bool isStrictMatch(String candidateRaw, String targetClean, String targetYear, bool isAdult) {
-      final normCand = normTitle(candidateRaw);
+    bool isSeriesItem(MultimediaItem m) {
+      return m.contentType == MultimediaContentType.tvSeries ||
+          m.contentType == MultimediaContentType.anime ||
+          m.contentType == MultimediaContentType.cartoon ||
+          (m.episodes != null && m.episodes!.isNotEmpty);
+    }
+
+    final wantSeries = isSeriesItem(item);
+
+    bool isStrictMatch(MultimediaItem cand, String targetClean, String targetYear, bool isAdult) {
+      if (!isAdult && wantSeries != isSeriesItem(cand)) {
+        return false;
+      }
+      final normCand = normTitle(cand.title);
       final normTarg = normTitle(targetClean);
       if (normCand.isEmpty || normTarg.isEmpty) return false;
-      final candYear = extractYear(candidateRaw);
+      final candYear = (cand.year != null && cand.year! > 1900) ? '${cand.year}' : extractYear(cand.title);
       if (targetYear.isNotEmpty && candYear.isNotEmpty && targetYear != candYear) {
         return false;
       }
@@ -359,10 +371,14 @@ Future<ResolvedPlayback> resolvePlayback({
       return false;
     }
 
-    bool isTrailerOnly(StreamResult s) {
+    bool isJunkOrTrailer(StreamResult s) {
       final u = s.url.toLowerCase();
-      final p = s.providerName.toLowerCase();
-      return u.contains('youtube.com') || u.contains('youtu.be') || p.contains('youtube');
+      final p = '${s.providerName} ${s.source}'.toLowerCase();
+      return u.contains('youtube.com') ||
+          u.contains('youtu.be') ||
+          u.contains('googlevideo.com') ||
+          p.contains('youtube') ||
+          p.contains('allmovieland');
     }
 
     bool isP2PTorrent(StreamResult s) {
@@ -374,7 +390,7 @@ Future<ResolvedPlayback> resolvePlayback({
     int streamPriority(StreamResult s) {
       final label = '${s.providerName} ${s.quality} ${s.source} ${s.url}'.toLowerCase();
       int pts = 0;
-      if (isTrailerOnly(s)) return -2000;
+      if (isJunkOrTrailer(s)) return -2000;
       if (isP2PTorrent(s)) {
         pts -= 600;
       } else {
@@ -383,11 +399,14 @@ Future<ResolvedPlayback> resolvePlayback({
       if (label.contains('hindi') || label.contains('hin') || label.contains('urdu') || label.contains('dual')) {
         pts += 250;
       }
-      if (label.contains('9kmovies') || label.contains('hdhub') || label.contains('vega') ||
-          label.contains('moviesdrive') || label.contains('hind') || label.contains('likdev')) {
-        pts += 80;
+      if (label.contains('4khdhub') || label.contains('hdhub') || label.contains('9kmovies') ||
+          label.contains('vega') || label.contains('moviesdrive') || label.contains('hind') ||
+          label.contains('likdev')) {
+        pts += 90;
       }
-      if (label.contains('1080p')) {
+      if (label.contains('2160p') || label.contains('4k')) {
+        pts += 50;
+      } else if (label.contains('1080p')) {
         pts += 40;
       } else if (label.contains('720p')) {
         pts += 25;
@@ -397,33 +416,20 @@ Future<ResolvedPlayback> resolvePlayback({
       return pts;
     }
 
+    var effectiveVideoUrl = videoUrl;
+    if (wantSeries && item.episodes != null && item.episodes!.isNotEmpty) {
+      if (effectiveVideoUrl.isEmpty || effectiveVideoUrl == item.url) {
+        effectiveVideoUrl = item.episodes!.first.url;
+      }
+    }
+
     final handPicked = preloaded.isNotEmpty;
     final ranked = handPicked || addon != null;
-    List<StreamResult> raw = <StreamResult>[];
+    final pool = <StreamResult>[];
+
     if (handPicked) {
-      raw = List<StreamResult>.of(preloaded);
-    } else if (addon != null) {
-      try {
-        raw = await _addonStreams(read, addon, item, videoUrl)
-            .timeout(const Duration(seconds: 9));
-      } catch (_) {}
-    } else if (provider != null && videoUrl.isNotEmpty) {
-      try {
-        raw = await provider.loadStreams(videoUrl)
-            .timeout(const Duration(seconds: 9));
-      } on ExtensionScreenEnded {
-        throw const StreamResolutionException(StreamResolutionFailure.extensionScreen);
-      } catch (_) {}
-    }
-
-    final nonTrailers = raw.where((s) => !isTrailerOnly(s)).toList();
-    if (nonTrailers.isNotEmpty) {
-      raw = nonTrailers;
+      pool.addAll(preloaded);
     } else {
-      raw = <StreamResult>[];
-    }
-
-    if (raw.isEmpty && !(isCancelled?.call() ?? false)) {
       bool isAdultTag(String text) {
         final t = text.toLowerCase();
         return t.contains('18+') || t.contains('nsfw') || t.contains('adult') ||
@@ -442,64 +448,126 @@ Future<ResolvedPlayback> resolvePlayback({
             t.contains('jable') || t.contains('ullu') || t.contains('altbalaji') ||
             t.contains('kooku') || t.contains('primeplay') || t.contains('voovi');
       }
+
       final tag = '${provider?.name ?? ''} ${provider?.packageName ?? ''} ${item.provider ?? ''} ${item.addonUrl ?? ''} ${item.title}';
       final isAdultItem = isAdultTag(tag);
       final targetYear = (item.year != null && item.year! > 1900) ? '${item.year}' : extractYear(item.title);
       final cleanQuery = cleanMovieTitle(item.title);
-      final targetEp = item.episodes?.firstWhereOrNull((e) => e.url == videoUrl)?.episode;
+      final matchedEp = item.episodes?.firstWhereOrNull((e) => e.url == effectiveVideoUrl);
+      final targetSeason = matchedEp?.season ?? (wantSeries ? 1 : null);
+      final targetEp = matchedEp?.episode ?? (wantSeries ? 1 : null);
 
+      final tasks = <Future<void>>[];
+
+      // Engine 1: Primary provider (skip broken AllMovieLand)
+      if (addon != null) {
+        tasks.add(() async {
+          try {
+            final res = await _addonStreams(read, addon, item, effectiveVideoUrl)
+                .timeout(const Duration(seconds: 7));
+            pool.addAll(res.where((s) => !isJunkOrTrailer(s)));
+          } catch (_) {}
+        }());
+      } else if (provider != null && effectiveVideoUrl.isNotEmpty && !provider.name.toLowerCase().contains('allmovieland')) {
+        tasks.add(() async {
+          try {
+            var res = await provider.loadStreams(effectiveVideoUrl)
+                .timeout(const Duration(seconds: 7));
+            if (res.isEmpty && wantSeries) {
+              final det = await provider.getDetails(item.url).timeout(const Duration(seconds: 6));
+              if (det.episodes != null && det.episodes!.isNotEmpty) {
+                final epItem = det.episodes!.firstWhereOrNull(
+                      (e) => e.episode == targetEp && (targetSeason == null || e.season == targetSeason),
+                    ) ??
+                    det.episodes!.first;
+                res = await provider.loadStreams(epItem.url).timeout(const Duration(seconds: 7));
+              }
+            }
+            pool.addAll(res.where((s) => !isJunkOrTrailer(s)));
+          } catch (_) {}
+        }());
+      }
+
+      // Engine 2: All installed Stremio Add-ons (4K HDHub4u, Torrentio, etc.) for non-adult
+      if (!isAdultItem) {
+        final installedAddons = read(addonsProvider).addons.where((a) => a.manifestUrl != addon?.manifestUrl);
+        for (final stAddon in installedAddons) {
+          final aName = '${stAddon.name} ${stAddon.manifestUrl}'.toLowerCase();
+          if (isAdultTag(aName) || aName.contains('cinemeta') || aName.contains('opensubtitles')) continue;
+          tasks.add(() async {
+            try {
+              final res = await _addonStreams(read, stAddon, item, effectiveVideoUrl)
+                  .timeout(const Duration(seconds: 7));
+              pool.addAll(res.where((s) => !isJunkOrTrailer(s)));
+            } catch (_) {}
+          }());
+        }
+      }
+
+      // Engine 3 & 4: Top installed CloudStream / Nuvio / WebStreamr providers
       int provRank(SkyStreamProvider p) {
         final n = '${p.name} ${p.packageName}'.toLowerCase();
         if (isAdultItem) return isAdultTag(n) ? 0 : 9;
-        if (n.contains('9kmovies') || n.contains('hdhub') || n.contains('vega') ||
-            n.contains('moviesdrive') || n.contains('hind') || n.contains('likdev') ||
-            n.contains('hexat') || n.contains('cnc') || n.contains('4khd') ||
+        if (n.contains('4khd') || n.contains('hdhub') || n.contains('9kmovies') ||
+            n.contains('vega') || n.contains('moviesdrive') || n.contains('hind') ||
+            n.contains('likdev') || n.contains('hexat') || n.contains('cnc') ||
             n.contains('phisher') || n.contains('csx')) return 0;
         if (n.contains('nuvio') || n.contains('webstreamr')) return 1;
         return 2;
       }
 
       final candidates = allInstalledProviders
-          .where((p) => p.packageName != provider?.packageName && (isAdultItem ? isAdultTag('${p.name} ${p.packageName}') : !isAdultTag('${p.name} ${p.packageName}')))
+          .where((p) =>
+              p.packageName != provider?.packageName &&
+              !p.name.toLowerCase().contains('allmovieland') &&
+              (isAdultItem ? isAdultTag('${p.name} ${p.packageName}') : !isAdultTag('${p.name} ${p.packageName}')))
           .toList()
         ..sort((a, b) => provRank(a).compareTo(provRank(b)));
 
       if (cleanQuery.length >= 2 && candidates.isNotEmpty) {
-        final foundAll = <StreamResult>[];
-        await Future.wait(candidates.take(isAdultItem ? 14 : 18).map((p) async {
-          try {
-            final results = await p.search(cleanQuery).timeout(const Duration(seconds: 6));
-            if (results.isEmpty) return;
-            MultimediaItem? match;
-            for (final r in results) {
-              if (isStrictMatch(r.title, cleanQuery, targetYear, isAdultItem)) {
-                match = r;
-                break;
+        for (final p in candidates.take(isAdultItem ? 12 : 12)) {
+          tasks.add(() async {
+            try {
+              final results = await p.search(cleanQuery).timeout(const Duration(seconds: 5));
+              if (results.isEmpty) return;
+              MultimediaItem? match;
+              for (final r in results) {
+                if (isStrictMatch(r, cleanQuery, targetYear, isAdultItem)) {
+                  match = r;
+                  break;
+                }
               }
-            }
-            if (match == null) return;
-            var streams = await p.loadStreams(match.url).timeout(const Duration(seconds: 7));
-            if (streams.isEmpty) {
-              final det = await p.getDetails(match.url).timeout(const Duration(seconds: 6));
-              if (det.episodes != null && det.episodes!.isNotEmpty) {
-                final epItem = det.episodes!.firstWhereOrNull((e) => targetEp != null && e.episode == targetEp) ?? det.episodes!.first;
-                streams = await p.loadStreams(epItem.url).timeout(const Duration(seconds: 7));
+              if (match == null) return;
+              var streams = await p.loadStreams(match.url).timeout(const Duration(seconds: 6));
+              if (streams.isEmpty || wantSeries) {
+                final det = await p.getDetails(match.url).timeout(const Duration(seconds: 5));
+                if (det.episodes != null && det.episodes!.isNotEmpty) {
+                  final epItem = det.episodes!.firstWhereOrNull(
+                        (e) => e.episode == targetEp && (targetSeason == null || e.season == targetSeason),
+                      ) ??
+                      det.episodes!.first;
+                  streams = await p.loadStreams(epItem.url).timeout(const Duration(seconds: 6));
+                }
               }
-            }
-            final good = streams.where((s) => !isTrailerOnly(s)).toList();
-            if (good.isNotEmpty) {
-              foundAll.addAll(good);
-            }
-          } catch (_) {}
-        }));
-        if (foundAll.isNotEmpty) {
-          raw = foundAll;
+              pool.addAll(streams.where((s) => !isJunkOrTrailer(s)));
+            } catch (_) {}
+          }());
         }
       }
+
+      await Future.wait(tasks);
     }
 
+    final seenUrls = <String>{};
+    var raw = <StreamResult>[];
+    for (final s in pool) {
+      if (isJunkOrTrailer(s)) continue;
+      if (seenUrls.add(s.url)) {
+        raw.add(s);
+      }
+    }
     if (raw.isNotEmpty) {
-      raw = List<StreamResult>.of(raw)..sort((a, b) => streamPriority(b).compareTo(streamPriority(a)));
+      raw.sort((a, b) => streamPriority(b).compareTo(streamPriority(a)));
     }
   if (isCancelled?.call() ?? false) {
     throw const StreamResolutionException(StreamResolutionFailure.cancelled);

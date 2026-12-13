@@ -184,7 +184,13 @@ class DownloadLauncher {
 
     final directFiles = rawStreams.where((s) {
         final u = s.url.toLowerCase();
-        return !u.contains('.m3u8') && !u.contains('.mpd') && !u.contains('playlist.m3u');
+        final p = '${s.providerName} ${s.source}'.toLowerCase();
+        return u.startsWith('http') &&
+            !u.contains('.torrent') &&
+            !u.contains('youtube.com') &&
+            !u.contains('youtu.be') &&
+            !u.contains('googlevideo.com') &&
+            !p.contains('allmovieland');
       }).toList();
 
       final candidates = directFiles;

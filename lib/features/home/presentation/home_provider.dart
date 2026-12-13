@@ -72,7 +72,7 @@ class HomeData extends _$HomeData {
           rawList.add(p);
         }
       }
-      final show18 = StreamXFirebaseService.instance.show18PlusOnHome;
+      final show18 = StreamXFirebaseService.instance.show18PlusOnHome || !StreamXFirebaseService.instance.familyModeOn;
     bool isAdultText(String raw) {
       final t = raw.toLowerCase();
       const bad = [

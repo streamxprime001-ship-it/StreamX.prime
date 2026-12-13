@@ -407,7 +407,7 @@ class StreamXSetupManager {
               '2/4 CloudStream: Installing ${pendingPlugins.length} Plugins...',
         );
 
-        for (int i = 0; i < pendingPlugins.length; i += 2) {
+        for (int i = 0; i < pendingPlugins.length; i += 4) {
           final chunk = pendingPlugins.skip(i).take(2).toList();
           await Future.wait(chunk.map((plugin) async {
             final key = 'cs:${plugin.repositoryUrl}|${plugin.internalName}';
@@ -417,7 +417,7 @@ class StreamXSetupManager {
               return;
             }
             bool ok = false;
-            for (int attempt = 1; attempt <= 2 && !ok; attempt++) {
+            for (int attempt = 1; attempt <= 3 && !ok; attempt++) {
               try {
                 await csCtrl
                     .install(plugin, deferPublish: true)
@@ -464,7 +464,7 @@ class StreamXSetupManager {
           );
           if (i % 16 == 0) {
             // Auto-retry pass ONLY for failed plugins (skips already verified ones)
-      final setupDeadline = DateTime.now().add(const Duration(minutes: 2, seconds: 35));
+      final setupDeadline = DateTime.now().add(const Duration(minutes: 12));
       final retryCs = allPlugins.where((p) => !isPluginVerifiedOnDisk(p)).toList();
       if (retryCs.isNotEmpty && DateTime.now().isBefore(setupDeadline)) {
         _updateEngine(
@@ -474,7 +474,7 @@ class StreamXSetupManager {
             ),
           banner: '2/4 CloudStream: Retrying ${retryCs.length} remaining...',
         );
-        for (int i = 0; i < retryCs.length; i += 2) {
+        for (int i = 0; i < retryCs.length; i += 4) {
           if (DateTime.now().isAfter(setupDeadline)) break;
           final chunk = retryCs.skip(i).take(2).toList();
           await Future.wait(chunk.map((plugin) async {
@@ -551,11 +551,11 @@ class StreamXSetupManager {
         for (final nUrl in StreamXAtoZRepos.defaultNuvioRepos) {
           final key = 'nuvio:$nUrl';
           bool ok = false;
-          for (int attempt = 1; attempt <= 2 && !ok; attempt++) {
+          for (int attempt = 1; attempt <= 3 && !ok; attempt++) {
             try {
               final nRepo = await nuvioCtrl
                   .addRepository(nUrl)
-                  .timeout(const Duration(seconds: 8));
+                  .timeout(const Duration(seconds: 22));
               await nuvioCtrl
                   .prefetchCode(nRepo)
                   .timeout(const Duration(seconds: 8));
@@ -671,7 +671,7 @@ class StreamXSetupManager {
           await Future.wait(batch.map((aUrl) async {
             final key = 'stremio:$aUrl';
             bool ok = false;
-            for (int attempt = 1; attempt <= 2 && !ok; attempt++) {
+            for (int attempt = 1; attempt <= 3 && !ok; attempt++) {
               try {
                 await stremioCtrl
                     .install(aUrl)
