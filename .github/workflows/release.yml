@@ -169,12 +169,12 @@ jobs:
           
           # Universal Release
           if [ -f "app-release.apk" ]; then
-            mv "app-release.apk" "../../../../skystream-android-universal-${VERSION}.apk"
+            mv "app-release.apk" "../../../../StreamX-Prime-android-universal-${VERSION}.apk"
           fi
           
           # Universal Debug
           if [ -f "app-debug.apk" ]; then
-            mv "app-debug.apk" "../../../../skystream-android-debug-${VERSION}.apk"
+            mv "app-debug.apk" "../../../../StreamX-Prime-android-debug-${VERSION}.apk"
           fi
           
           # Splits
@@ -183,7 +183,7 @@ jobs:
               # Extract ABI: app-<abi>-release.apk -> <abi>
               abi="${f#app-}"
               abi="${abi%-release.apk}"
-              mv "$f" "../../../../skystream-android-${abi}-${VERSION}.apk"
+              mv "$f" "../../../../StreamX-Prime-android-${abi}-${VERSION}.apk"
             fi
           done
 
