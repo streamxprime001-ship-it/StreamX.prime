@@ -311,51 +311,151 @@ Future<ResolvedPlayback> resolvePlayback({
         StreamResolutionFailure.nothingToPlay,
       );
     }
+
+    String extractYear(String s) {
+      final m = RegExp(r'\b(19\d{2}|20\d{2})\b').firstMatch(s);
+      return m?.group(1) ?? '';
+    }
+
+    String cleanMovieTitle(String s) {
+      var out = s
+          .replaceAll(RegExp(r'\[[^\]]*\]'), ' ')
+          .replaceAll(RegExp(r'\([^)]*\)'), ' ');
+      out = out.replaceAll(
+        RegExp(
+          r'\b(dual\s*audio|multi\s*audio|hindi\s*dubbed|hindi|urdu|english|tamil|telugu|malayalam|kannada|punjabi|bengali|org|original|2160p|1080p|720p|480p|360p|4k|uhd|hdrip|web[\s-]?dl|webrip|bluray|brrip|dvdrip|camrip|hdcam|predvd|x264|x265|hevc|10bit|aac|dd5\.1|esubs?|msubs?|full\s*movie|season\s*\d+|episode\s*\d+|ep\s*\d+|s\d+e\d+|s\d+)\b.*$',
+          caseSensitive: false,
+        ),
+        ' ',
+      );
+      out = out.replaceAll(RegExp(r'\b(19\d{2}|20\d{2})\b.*$'), ' ');
+      return out.replaceAll(RegExp(r'\s+'), ' ').trim();
+    }
+
+    String normTitle(String s) {
+      return cleanMovieTitle(s)
+          .toLowerCase()
+          .replaceAll(RegExp(r'[^a-z0-9\u0600-\u06FF\u0900-\u097F]+'), ' ')
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .trim();
+    }
+
+    bool isStrictMatch(String candidateRaw, String targetClean, String targetYear, bool isAdult) {
+      final normCand = normTitle(candidateRaw);
+      final normTarg = normTitle(targetClean);
+      if (normCand.isEmpty || normTarg.isEmpty) return false;
+      final candYear = extractYear(candidateRaw);
+      if (targetYear.isNotEmpty && candYear.isNotEmpty && targetYear != candYear) {
+        return false;
+      }
+      if (normCand == normTarg) return true;
+      if (isAdult) {
+        final tWords = normTarg.split(' ').where((w) => w.length >= 3).toSet();
+        if (tWords.isEmpty) return false;
+        final cWords = normCand.split(' ').toSet();
+        final hits = tWords.where(cWords.contains).length;
+        return hits * 100 >= tWords.length * 70;
+      }
+      return false;
+    }
+
+    bool isTrailerOnly(StreamResult s) {
+      final u = s.url.toLowerCase();
+      final p = s.providerName.toLowerCase();
+      return u.contains('youtube.com') || u.contains('youtu.be') || p.contains('youtube');
+    }
+
+    bool isP2PTorrent(StreamResult s) {
+      final u = s.url.toLowerCase();
+      final src = '${s.source} ${s.providerName}'.toLowerCase();
+      return u.startsWith('magnet:') || u.contains('.torrent') || src.contains('torrent');
+    }
+
+    int streamPriority(StreamResult s) {
+      final label = '${s.providerName} ${s.quality} ${s.source} ${s.url}'.toLowerCase();
+      int pts = 0;
+      if (isTrailerOnly(s)) return -2000;
+      if (isP2PTorrent(s)) {
+        pts -= 600;
+      } else {
+        pts += 500;
+      }
+      if (label.contains('hindi') || label.contains('hin') || label.contains('urdu') || label.contains('dual')) {
+        pts += 250;
+      }
+      if (label.contains('9kmovies') || label.contains('hdhub') || label.contains('vega') ||
+          label.contains('moviesdrive') || label.contains('hind') || label.contains('likdev')) {
+        pts += 80;
+      }
+      if (label.contains('1080p')) {
+        pts += 40;
+      } else if (label.contains('720p')) {
+        pts += 25;
+      } else if (label.contains('480p')) {
+        pts += 10;
+      }
+      return pts;
+    }
+
     final handPicked = preloaded.isNotEmpty;
     final ranked = handPicked || addon != null;
     List<StreamResult> raw = <StreamResult>[];
     if (handPicked) {
-      raw = preloaded;
+      raw = List<StreamResult>.of(preloaded);
     } else if (addon != null) {
       try {
         raw = await _addonStreams(read, addon, item, videoUrl)
-            .timeout(const Duration(seconds: 10));
+            .timeout(const Duration(seconds: 9));
       } catch (_) {}
     } else if (provider != null && videoUrl.isNotEmpty) {
       try {
         raw = await provider.loadStreams(videoUrl)
-            .timeout(const Duration(seconds: 10));
+            .timeout(const Duration(seconds: 9));
       } on ExtensionScreenEnded {
         throw const StreamResolutionException(StreamResolutionFailure.extensionScreen);
       } catch (_) {}
     }
 
-    // Multi-engine parallel fallback for 18+ catalog items, All (Auto), & Pakistani/Asian Dramas
+    final nonTrailers = raw.where((s) => !isTrailerOnly(s)).toList();
+    if (nonTrailers.isNotEmpty) {
+      raw = nonTrailers;
+    } else {
+      raw = <StreamResult>[];
+    }
+
     if (raw.isEmpty && !(isCancelled?.call() ?? false)) {
       bool isAdultTag(String text) {
         final t = text.toLowerCase();
         return t.contains('18+') || t.contains('nsfw') || t.contains('adult') ||
-            t.contains('xxx') || t.contains('porn') || t.contains('gizli') ||
-            t.contains('dirty') || t.contains('hanime') || t.contains('xtreme') ||
-            t.contains('nude') || t.contains('sexy');
+            t.contains('xxx') || t.contains('porn') || t.contains('hentai') ||
+            t.contains('hanime') || t.contains('xtreme') || t.contains('nude') ||
+            t.contains('erotic') || t.contains('jav') || t.contains('xvideos') ||
+            t.contains('pornhub') || t.contains('xnxx') || t.contains('redtube') ||
+            t.contains('youporn') || t.contains('brazzers') || t.contains('gizli') ||
+            t.contains('dirty') || t.contains('rowdycado') || t.contains('3xchina') ||
+            t.contains('missav') || t.contains('spankbang') || t.contains('xhamster') ||
+            t.contains('eporner') || t.contains('porntrex') || t.contains('hqporner') ||
+            t.contains('beeg') || t.contains('tnaflix') || t.contains('txxx') ||
+            t.contains('vjav') || t.contains('supjav') || t.contains('javhd') ||
+            t.contains('netflav') || t.contains('avple') || t.contains('85po') ||
+            t.contains('91porn') || t.contains('madou') || t.contains('njav') ||
+            t.contains('jable') || t.contains('ullu') || t.contains('altbalaji') ||
+            t.contains('kooku') || t.contains('primeplay') || t.contains('voovi');
       }
       final tag = '${provider?.name ?? ''} ${provider?.packageName ?? ''} ${item.provider ?? ''} ${item.addonUrl ?? ''} ${item.title}';
       final isAdultItem = isAdultTag(tag);
-      final cleanQuery = item.title
-          .replaceAll(RegExp(r'\[[^\]]*\]'), ' ')
-          .replaceAll(RegExp(r'\([^)]*\)'), ' ')
-          .replaceAll(RegExp(r'\s+'), ' ')
-          .trim();
-      final lowerQuery = cleanQuery.toLowerCase();
+      final targetYear = (item.year != null && item.year! > 1900) ? '${item.year}' : extractYear(item.title);
+      final cleanQuery = cleanMovieTitle(item.title);
       final targetEp = item.episodes?.firstWhereOrNull((e) => e.url == videoUrl)?.episode;
 
       int provRank(SkyStreamProvider p) {
         final n = '${p.name} ${p.packageName}'.toLowerCase();
         if (isAdultItem) return isAdultTag(n) ? 0 : 9;
-        if (n.contains('hind') || n.contains('hexat') || n.contains('cnc') ||
-            n.contains('hdhub') || n.contains('vega') || n.contains('moviesdrive') ||
-            n.contains('4khd') || n.contains('phisher') || n.contains('csx')) return 0;
-        if (n.contains('nuvio') || n.contains('torrentio') || n.contains('comet')) return 1;
+        if (n.contains('9kmovies') || n.contains('hdhub') || n.contains('vega') ||
+            n.contains('moviesdrive') || n.contains('hind') || n.contains('likdev') ||
+            n.contains('hexat') || n.contains('cnc') || n.contains('4khd') ||
+            n.contains('phisher') || n.contains('csx')) return 0;
+        if (n.contains('nuvio') || n.contains('webstreamr')) return 1;
         return 2;
       }
 
@@ -364,7 +464,7 @@ Future<ResolvedPlayback> resolvePlayback({
           .toList()
         ..sort((a, b) => provRank(a).compareTo(provRank(b)));
 
-      if (lowerQuery.length >= 2 && candidates.isNotEmpty) {
+      if (cleanQuery.length >= 2 && candidates.isNotEmpty) {
         final foundAll = <StreamResult>[];
         await Future.wait(candidates.take(isAdultItem ? 14 : 18).map((p) async {
           try {
@@ -372,13 +472,11 @@ Future<ResolvedPlayback> resolvePlayback({
             if (results.isEmpty) return;
             MultimediaItem? match;
             for (final r in results) {
-              final rt = r.title.toLowerCase().trim();
-              if (rt == lowerQuery || rt.contains(lowerQuery) || (rt.length >= 4 && lowerQuery.contains(rt))) {
+              if (isStrictMatch(r.title, cleanQuery, targetYear, isAdultItem)) {
                 match = r;
                 break;
               }
             }
-            match ??= isAdultItem ? results.first : null;
             if (match == null) return;
             var streams = await p.loadStreams(match.url).timeout(const Duration(seconds: 7));
             if (streams.isEmpty) {
@@ -388,8 +486,9 @@ Future<ResolvedPlayback> resolvePlayback({
                 streams = await p.loadStreams(epItem.url).timeout(const Duration(seconds: 7));
               }
             }
-            if (streams.isNotEmpty) {
-              foundAll.addAll(streams);
+            final good = streams.where((s) => !isTrailerOnly(s)).toList();
+            if (good.isNotEmpty) {
+              foundAll.addAll(good);
             }
           } catch (_) {}
         }));
@@ -397,6 +496,10 @@ Future<ResolvedPlayback> resolvePlayback({
           raw = foundAll;
         }
       }
+    }
+
+    if (raw.isNotEmpty) {
+      raw = List<StreamResult>.of(raw)..sort((a, b) => streamPriority(b).compareTo(streamPriority(a)));
     }
   if (isCancelled?.call() ?? false) {
     throw const StreamResolutionException(StreamResolutionFailure.cancelled);
