@@ -39,6 +39,7 @@ import '../../../l10n/generated/app_localizations.dart';
 import '../../library/presentation/history_provider.dart';
 import 'source_check.dart';
 import '../../settings/presentation/player_settings_provider.dart';
+import 'stream_resolver.dart';
 
 /// Just enough of Riverpod to read providers. Both `Ref.read` and
 /// `WidgetRef.read` satisfy this, so the resolver can be called from a
@@ -341,9 +342,12 @@ Future<ResolvedPlayback> resolvePlayback({
     }
 
     bool isSeriesItem(MultimediaItem m) {
-      return m.contentType == MultimediaContentType.tvSeries ||
-          m.contentType == MultimediaContentType.anime ||
-          m.contentType == MultimediaContentType.cartoon ||
+      final ct = m.contentType.name.toLowerCase();
+      return ct.contains('series') ||
+          ct.contains('tv') ||
+          ct.contains('anime') ||
+          ct.contains('cartoon') ||
+          ct.contains('show') ||
           (m.episodes != null && m.episodes!.isNotEmpty);
     }
 
