@@ -41,6 +41,8 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
   final _nameCtrl = TextEditingController();
   final _emailCtrl = TextEditingController();
   final _passCtrl = TextEditingController();
+  bool _obscureLoginPass = true;
+  bool _obscureResetPass = true;
 
   final _aNameCtrl = TextEditingController(text: 'Tariq');
   final _aEmailCtrl = TextEditingController(text: 'streamx.prime001@gmail.com');

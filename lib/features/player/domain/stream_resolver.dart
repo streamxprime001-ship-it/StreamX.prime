@@ -283,7 +283,7 @@ Future<ResolvedPlayback> resolvePlayback({
   required MultimediaItem item,
   required String videoUrl,
   List<StreamResult>? preloadedStreams,
-  int probeCandidates = 3,
+  int probeCandidates = 6,
   Duration probeBudget = kProbeBudget,
   bool Function()? isCancelled,
   void Function(List<StreamResult> streams)? onCandidates,
@@ -382,7 +382,10 @@ Future<ResolvedPlayback> resolvePlayback({
           u.contains('youtu.be') ||
           u.contains('googlevideo.com') ||
           p.contains('youtube') ||
-          p.contains('allmovieland');
+          u.contains('letterboxd.com') ||
+        p.contains('discussio') ||
+        p.contains('3xchina') ||
+        p.contains('allmovieland');
     }
 
     bool isP2PTorrent(StreamResult s) {
@@ -395,23 +398,35 @@ Future<ResolvedPlayback> resolvePlayback({
       final label = '${s.providerName} ${s.quality} ${s.source} ${s.url}'.toLowerCase();
       int pts = 0;
       if (isJunkOrTrailer(s)) return -2000;
-      if (isP2PTorrent(s)) {
-        pts -= 600;
-      } else {
-        pts += 500;
-      }
-      if (label.contains('hindi') || label.contains('hin') || label.contains('urdu') || label.contains('dual')) {
-        pts += 250;
-      }
+      final isUncachedTorrent = (label.contains('torrentio') || label.contains('comet') ||
+        label.contains('jacketio') || label.contains('mediafusion') || label.contains('annatar')) &&
+        !label.contains('[rd+]') && !label.contains('[ad+]') &&
+        !label.contains('[pm+]') && !label.contains('[tb+]');
+    if (isP2PTorrent(s)) {
+      pts -= 600;
+    } else if (isUncachedTorrent) {
+      pts -= 450;
+    } else {
+      pts += 500;
+    }
+    if (label.contains('hindi') || label.contains('hin') || label.contains('urdu') || label.contains('dual') || label.contains('multi')) {
+      pts += 350;
+    }
+    if (label.contains('bolly') || label.contains('moviesmod') || label.contains('uhdmovies') ||
+        label.contains('katmovie') || label.contains('nuvio') || label.contains('multimovies') ||
+        label.contains('mkvcinemas') || label.contains('skymovies') || label.contains('dotmovies') ||
+        label.contains('desiremovies') || label.contains('netmirror')) {
+      pts += 160;
+    }
       if (label.contains('4khdhub') || label.contains('hdhub') || label.contains('9kmovies') ||
           label.contains('vega') || label.contains('moviesdrive') || label.contains('hind') ||
           label.contains('likdev')) {
         pts += 90;
       }
       if (label.contains('2160p') || label.contains('4k')) {
-        pts += 50;
+        pts += 30;
       } else if (label.contains('1080p')) {
-        pts += 40;
+        pts += 65;
       } else if (label.contains('720p')) {
         pts += 25;
       } else if (label.contains('480p')) {
@@ -472,7 +487,7 @@ Future<ResolvedPlayback> resolvePlayback({
             pool.addAll(res.where((s) => !isJunkOrTrailer(s)));
           } catch (_) {}
         }());
-      } else if (provider != null && effectiveVideoUrl.isNotEmpty && !provider.name.toLowerCase().contains('allmovieland')) {
+      } else if (provider != null && effectiveVideoUrl.isNotEmpty && !provider.name.toLowerCase().contains('allmovieland') && !provider.name.toLowerCase().contains('3xchina')) {
         tasks.add(() async {
           try {
             var res = await provider.loadStreams(effectiveVideoUrl)
@@ -497,7 +512,7 @@ Future<ResolvedPlayback> resolvePlayback({
         final installedAddons = read(addonRepositoryProvider).addons.where((a) => a.manifestUrl != addon?.manifestUrl);
         for (final stAddon in installedAddons) {
           final aName = '${(stAddon.manifest?.name ?? '')} ${stAddon.manifestUrl}'.toLowerCase();
-          if (isAdultTag(aName) || aName.contains('cinemeta') || aName.contains('opensubtitles')) continue;
+          if (isAdultTag(aName) || aName.contains('cinemeta') || aName.contains('opensubtitles') || aName.contains('discussio') || aName.contains('letterboxd')) continue;
           tasks.add(() async {
             try {
               final res = await _addonStreams(read, stAddon, item, effectiveVideoUrl)
@@ -1025,7 +1040,7 @@ Future<ProbeOutcome> probeSource(StreamResult stream) async =>
 
 /// How long a check waits for a server's headers (spec *Error handling*:
 /// "checks have the probe's 3 s timeouts").
-const Duration kCheckTimeout = Duration(seconds: 3);
+const Duration kCheckTimeout = Duration(milliseconds: 2200);
 
 /// A ranged GET for the first kilobyte, with the source's headers, and what it
 /// answered (spec 2: "the check is the player's existing ranged GET, with the

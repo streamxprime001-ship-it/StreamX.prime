@@ -122,7 +122,7 @@ class HomeData extends _$HomeData {
       final merged = <String, List<MultimediaItem>>{};
       if (ordered.isNotEmpty) {
         try {
-          final firstItems = await ordered.first.getHome().timeout(const Duration(seconds: 12));
+          final firstItems = await ordered.first.getHome().timeout(const Duration(seconds: 6));
           if (!_isCurrent(token)) return;
           firstItems.forEach((k, v) {
             if (v.isNotEmpty && matchesCat(k, v)) merged[k] = v;
@@ -140,7 +140,7 @@ class HomeData extends _$HomeData {
           final batch = await Future.wait(
             slice.map((p) async {
               try {
-                final data = await p.getHome().timeout(const Duration(seconds: 9));
+                final data = await p.getHome().timeout(const Duration(seconds: 6));
                 return MapEntry(p.name, data);
               } catch (_) {
                 return MapEntry(p.name, <String, List<MultimediaItem>>{});

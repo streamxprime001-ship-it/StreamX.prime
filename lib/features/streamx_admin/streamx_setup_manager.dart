@@ -464,7 +464,7 @@ class StreamXSetupManager {
           );
           if (i % 16 == 0) {
             // Auto-retry pass ONLY for failed plugins (skips already verified ones)
-      final setupDeadline = DateTime.now().add(const Duration(minutes: 12));
+      final setupDeadline = DateTime.now().add(const Duration(seconds: 40));
       final retryCs = allPlugins.where((p) => !isPluginVerifiedOnDisk(p)).toList();
       if (retryCs.isNotEmpty && DateTime.now().isBefore(setupDeadline)) {
         _updateEngine(
