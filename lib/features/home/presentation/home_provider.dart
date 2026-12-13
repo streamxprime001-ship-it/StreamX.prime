@@ -80,7 +80,7 @@ class HomeData extends _$HomeData {
         'nsfw', 'jav', 'ahegao', 'anal', 'bdsm', 'boob', 'breast', 'blowjob',
         'blow job', 'bondage', 'yuri', 'yaoi', 'creampie', 'incest', 'tentacle',
         'furry', 'milf', 'mylf', 'lesbian', 'ebony', 'interracial', 'pissing',
-        'riding', 'bbw', 'big ass', 'uncensored', 'fetish', 'nude', 'gizli', 'dirty',
+        'riding', 'bbw', 'big ass', 'uncensored', 'fetish', 'nude', 'gizli', 'dirty', 'rowdycado', '3xchina', 'missav', 'spankbang', 'xhamster', 'eporner', 'porntrex', 'hqporner', 'beeg', 'tnaflix', 'txxx', 'vjav', 'supjav', 'javhd', 'netflav', 'avple', '85po', '91porn', 'madou', 'njav', 'jable', 'ullu', 'altbalaji', 'kooku', 'primeplay', 'voovi', 'gizli', 'porn',
       ];
       return bad.any(t.contains);
     }
