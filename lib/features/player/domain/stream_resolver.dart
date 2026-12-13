@@ -10,6 +10,7 @@
 library;
 
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
@@ -677,6 +678,70 @@ ManagedAddon? _addonOf(ProviderReader read, MultimediaItem item) {
 /// numbers, a movie by the item's, asked as the type the add-on published and
 /// the way the page's Play button asks; the top one through debrid when it is
 /// a torrent and debrid is set up.
+final Map<String, String> _imdbLookupCache = <String, String>{};
+final Map<String, Future<String?>> _imdbLookupInFlight = <String, Future<String?>>{};
+
+String _stripTitleNoise(String raw) {
+  final s = raw
+      .replaceAll(RegExp(r'\[[^\]]*\]|\([^)]*\)'), ' ')
+      .replaceAll(
+        RegExp(
+          r'\b(19\d{2}|20\d{2}|hindi|urdu|english|tamil|telugu|punjabi|dual\s*audio|multi\s*audio|org|uncut|dubbed|subbed|esubs|hdrip|web-?dl|webrip|bluray|brrip|dvdrip|hdts|camrip|predvd|1080p|720p|480p|360p|4k|2160p|hevc|x264|x265|10bit|season\s*\d+|s\d+e\d+|ep?\s*\d+|full\s*movie|series)\b.*$',
+          caseSensitive: false,
+        ),
+        ' ',
+      )
+      .replaceAll(RegExp(r'[|:/\\–—-]+'), ' ')
+      .replaceAll(RegExp(r'\s+'), ' ')
+      .trim();
+  return s.isEmpty ? raw.trim() : s;
+}
+
+Future<String?> _lookupImdbId(String rawTitle, bool isSeries) async {
+  final clean = _stripTitleNoise(rawTitle);
+  if (clean.length < 2) return null;
+  final kind = isSeries ? 'series' : 'movie';
+  final key = '$kind:${clean.toLowerCase()}';
+  if (_imdbLookupCache.containsKey(key)) {
+    final cached = _imdbLookupCache[key]!;
+    return cached.isEmpty ? null : cached;
+  }
+  final existing = _imdbLookupInFlight[key];
+  if (existing != null) return existing;
+
+  final future = () async {
+    try {
+      final uri = Uri.parse(
+        'https://v3-cinemeta.strem.io/catalog/$kind/top/search=${Uri.encodeComponent(clean)}.json',
+      );
+      final resp = await http.get(uri).timeout(const Duration(seconds: 3));
+      if (resp.statusCode == 200) {
+        final decoded = jsonDecode(resp.body);
+        if (decoded is Map && decoded['metas'] is List) {
+          for (final m in (decoded['metas'] as List)) {
+            if (m is Map) {
+              final id = (m['imdb_id'] ?? m['id'] ?? '').toString().trim();
+              if (id.startsWith('tt')) {
+                _imdbLookupCache[key] = id;
+                return id;
+              }
+            }
+          }
+        }
+      }
+    } catch (_) {}
+    _imdbLookupCache[key] = '';
+    return null;
+  }();
+
+  _imdbLookupInFlight[key] = future;
+  try {
+    return await future;
+  } finally {
+    _imdbLookupInFlight.remove(key);
+  }
+}
+
 Future<List<StreamResult>> _addonStreams(
   ProviderReader read,
   ManagedAddon addon,
@@ -684,17 +749,30 @@ Future<List<StreamResult>> _addonStreams(
   String videoUrl,
 ) async {
   final episode = item.episodes?.firstWhereOrNull((e) => e.url == videoUrl);
+  final reqType =
+      item.addonType ??
+      (item.contentType == MultimediaContentType.movie ? 'movie' : 'series');
+  final isSeriesReq = reqType == 'series';
+  String? resolvedImdb = item.imdbId;
+  if (resolvedImdb == null &&
+      item.tmdbId == null &&
+      !item.url.startsWith('tt') &&
+      !item.url.startsWith('tmdb:')) {
+    resolvedImdb = await _lookupImdbId(item.title, isSeriesReq);
+  }
+  final effectiveContentId = resolvedImdb ?? item.url;
+  final effectiveVideoId = (resolvedImdb != null && isSeriesReq)
+      ? '$resolvedImdb:${episode?.season ?? 1}:${episode?.episode ?? 1}'
+      : (episode == null ? null : videoUrl);
   final request = AddonStreamRequest(
-    type:
-        item.addonType ??
-        (item.contentType == MultimediaContentType.movie ? 'movie' : 'series'),
-    contentId: item.url,
-    videoId: episode == null ? null : videoUrl,
+    type: reqType,
+    contentId: effectiveContentId,
+    videoId: effectiveVideoId,
     season: episode?.season,
     episode: episode?.episode,
-    imdbId: item.imdbId,
+    imdbId: item.imdbId ?? resolvedImdb,
     tmdbId: item.tmdbId,
-    title: item.title,
+    title: _stripTitleNoise(item.title),
     year: item.year,
   );
   // The player is open: someone is waiting, so a check that wants a click

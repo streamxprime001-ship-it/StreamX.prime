@@ -135,7 +135,7 @@ class DownloadLauncher {
         if (isCanceled || !context.mounted) return;
         final directCount = rawStreams.where((s) {
           final u = s.url.toLowerCase();
-          return !u.contains('.m3u8') && !u.contains('.mpd');
+          return  !u.contains('.mpd');
         }).length;
         if (directCount >= 14) break;
 

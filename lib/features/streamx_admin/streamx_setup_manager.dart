@@ -555,7 +555,7 @@ class StreamXSetupManager {
             try {
               final nRepo = await nuvioCtrl
                   .addRepository(nUrl)
-                  .timeout(const Duration(seconds: 22));
+                  .timeout(const Duration(seconds: 25));
               await nuvioCtrl
                   .prefetchCode(nRepo)
                   .timeout(const Duration(seconds: 8));
