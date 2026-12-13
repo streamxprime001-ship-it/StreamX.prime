@@ -228,7 +228,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
             force: force,
             retryFailedOnly: retryFailedOnly,
           )
-          .timeout(const Duration(minutes: 3));
+          .timeout(const Duration(minutes: 10));
     } catch (_) {}
     await StreamXSetupManager.instance.markSkippedOrAccepted();
     if (mounted) {
@@ -437,7 +437,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
                       ),
                       const SizedBox(height: 16),
                       const Text(
-                        'Please wait (max 3 mins) — runs only once on first launch.',
+                        'Please wait (max 10 mins) — runs only once on first launch.',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: Colors.white54,

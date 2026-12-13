@@ -74,7 +74,7 @@ class DownloadLauncher {
       try {
         final primaryStreams = await provider
             .loadStreams(resolveUrl)
-            .timeout(const Duration(seconds: 14));
+            .timeout(const Duration(seconds: 6));
         rawStreams.addAll(primaryStreams);
       } catch (_) {}
 
@@ -229,7 +229,7 @@ class DownloadLauncher {
       LoadingDialog.close(dialog);
 
       if (streams.isEmpty) {
-        throw Exception('No direct MP4/MKV download sources found across all engines.');
+        throw Exception('No playable download links found.');
       }
 
       // 3. Show Source Picker
@@ -368,7 +368,7 @@ class DownloadLauncher {
 
     final metadata = await downloadService
         .getMetadata(stream.url, headers: stream.headers)
-        .timeout(const Duration(seconds: 15), onTimeout: () => null);
+        .timeout(const Duration(seconds: 6), onTimeout: () => null);
 
     if (!navContext.mounted) return;
     if (!isCanceled) {

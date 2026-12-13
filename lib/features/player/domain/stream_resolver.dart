@@ -783,7 +783,7 @@ int _savedStreamIndex(
 /// How long the rolling check may run before playback starts regardless: on
 /// the best candidate it has found, or the preferred one when it has found
 /// none. Fifty dead links at up to six seconds a batch is minutes of spinner.
-const Duration kProbeBudget = Duration(seconds: 10);
+const Duration kProbeBudget = Duration(seconds: 5);
 
 /// Checks candidates in priority order, [limit] at a time, and resolves as
 /// soon as the highest-priority healthy one is known - with [0,1,2], a
