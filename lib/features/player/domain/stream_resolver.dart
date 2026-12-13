@@ -495,7 +495,7 @@ Future<ResolvedPlayback> resolvePlayback({
       if (!isAdultItem) {
         final installedAddons = read(addonRepositoryProvider).addons.where((a) => a.manifestUrl != addon?.manifestUrl);
         for (final stAddon in installedAddons) {
-          final aName = '${stAddon.name} ${stAddon.manifestUrl}'.toLowerCase();
+          final aName = '${(stAddon.manifest?.name ?? '')} ${stAddon.manifestUrl}'.toLowerCase();
           if (isAdultTag(aName) || aName.contains('cinemeta') || aName.contains('opensubtitles')) continue;
           tasks.add(() async {
             try {
