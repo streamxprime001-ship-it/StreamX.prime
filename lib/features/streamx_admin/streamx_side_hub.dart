@@ -98,15 +98,19 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
     } catch (_) {}
     final playlists = <String, String>{
       'Pakistan': 'https://iptv-org.github.io/iptv/countries/pk.m3u',
-      'India': 'https://iptv-org.github.io/iptv/countries/in.m3u',
+      'Pak & Urdu Live': 'https://iptv-org.github.io/iptv/languages/urd.m3u',
+      'PTV & Live Sports': 'https://iptv-org.github.io/iptv/categories/sports.m3u',
+      'India & Hindi': 'https://iptv-org.github.io/iptv/countries/in.m3u',
+      'Hindi Live': 'https://iptv-org.github.io/iptv/languages/hin.m3u',
+      'Kids & Cartoons': 'https://iptv-org.github.io/iptv/categories/kids.m3u',
+      'Animation 24/7': 'https://iptv-org.github.io/iptv/categories/animation.m3u',
+      'Free-TV HD Global': 'https://raw.githubusercontent.com/Free-TV/IPTV/master/playlist.m3u8',
       'Saudi Arabia': 'https://iptv-org.github.io/iptv/countries/sa.m3u',
       'UAE / World': 'https://iptv-org.github.io/iptv/countries/ae.m3u',
       'UK / USA': 'https://iptv-org.github.io/iptv/countries/gb.m3u',
       'USA': 'https://iptv-org.github.io/iptv/countries/us.m3u',
       'Turkey': 'https://iptv-org.github.io/iptv/countries/tr.m3u',
       'Canada': 'https://iptv-org.github.io/iptv/countries/ca.m3u',
-      'Sports': 'https://iptv-org.github.io/iptv/categories/sports.m3u',
-      'Kids': 'https://iptv-org.github.io/iptv/categories/kids.m3u',
       'Movies': 'https://iptv-org.github.io/iptv/categories/movies.m3u',
       'News': 'https://iptv-org.github.io/iptv/categories/news.m3u',
       'Music': 'https://iptv-org.github.io/iptv/categories/music.m3u',
@@ -121,14 +125,15 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
         final lines = (r.data ?? '').split('\n');
         String? curName;
         int added = 0;
-        final maxPerList = entry.key == 'All World' ? 350 : 150;
+        final maxPerList = entry.key == 'All World' ? 1200 : 300;
         for (final raw in lines) {
           final line = raw.trim();
           if (line.startsWith('#EXTINF:')) {
             final idx = line.lastIndexOf(',');
             curName = idx != -1 ? line.substring(idx + 1).trim() : 'Live TV';
           } else if (line.startsWith('http') && curName != null) {
-            if (seenUrls.add(line)) {
+            final lowUrl = line.toLowerCase();
+          if (!lowUrl.endsWith('.html') && !lowUrl.endsWith('.php') && !lowUrl.contains('youtube.com') && seenUrls.add(line)) {
               _channels.add({
                 'name': curName,
                 'cat': entry.key,
@@ -141,9 +146,21 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
           }
         }
         if (mounted) setState(() {});
-      } catch (_) {}
-    }));
+    } catch (_) {}
+  }));
+  int chScore(StrMap c) {
+    final n = (c['name'] ?? '').toLowerCase();
+    if (n.contains('ptv sports') || n.contains('a sports') || n.contains('geo super') ||
+        n.contains('ten sports') || n.contains('willow') || n.contains('star sports') ||
+        n.contains('sony ten')) return 0;
+    if (n.contains('geo') || n.contains('ary') || n.contains('hum') || n.contains('bol') ||
+        n.contains('samaa') || n.contains('dunya') || n.contains('express') || n.contains('ptv')) return 1;
+    if (n.contains('cartoon') || n.contains('nick') || n.contains('pogo') || n.contains('disney')) return 2;
+    return 3;
   }
+  _channels.sort((a, b) => chScore(a).compareTo(chScore(b)));
+  if (mounted) setState(() {});
+}
 
   String _classifyTvError(String rawUrl, VlcPlayerValue v) {
     final u = rawUrl.toLowerCase();
@@ -210,7 +227,7 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
     _tvListener = listener;
     ctrl.addListener(listener);
 
-    _tvTimeoutTimer = Timer(const Duration(seconds: 16), () {
+    _tvTimeoutTimer = Timer(const Duration(seconds: 22), () {
       if (!mounted || _vlc != ctrl) return;
       if (_tvStatus != 'playing') {
         setState(() {
