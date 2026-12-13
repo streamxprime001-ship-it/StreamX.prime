@@ -132,6 +132,16 @@ class StreamXAtoZRepos {
       'url': 'https://raw.githubusercontent.com/Rowdy-Avocado/Rowdycado-Extensions/builds/nsfw.json',
       'is18Plus': 'true',
     },
+    {
+      'name': 'Phisher 18+ NSFW VIP',
+      'url': 'https://raw.githubusercontent.com/phisher98/cloudstream-extensions-nsfw/builds/repo.json',
+      'is18Plus': 'true',
+    },
+    {
+      'name': 'KekikAkademi 18+ VIP',
+      'url': 'https://raw.githubusercontent.com/keyiflerolsun/Kekik-cloudstream/builds/repo.json',
+      'is18Plus': 'true',
+    },
   ];
 
   static const List<String> defaultStremioAddons = [
@@ -157,17 +167,6 @@ class StreamXAtoZRepos {
   static const List<String> adultStremioAddons = [
     'https://hanime-stremio.onrender.com/manifest.json',
     'https://xtremestream.elfhosted.com/manifest.json',
-
-    {
-      'name': 'Phisher 18+ NSFW VIP',
-      'url': 'https://raw.githubusercontent.com/phisher98/cloudstream-extensions-nsfw/builds/repo.json',
-      'is18Plus': 'true',
-    },
-    {
-      'name': 'KekikAkademi 18+ VIP',
-      'url': 'https://raw.githubusercontent.com/keyiflerolsun/Kekik-cloudstream/builds/repo.json',
-      'is18Plus': 'true',
-    },
   ];
 
   static const List<String> defaultNuvioRepos = [
