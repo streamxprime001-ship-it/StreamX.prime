@@ -90,13 +90,29 @@ class HomeData extends _$HomeData {
       return keys.any(t.contains);
     }
     final filtered = rawList.where((p) {
-      final isAdult = isAdultText(p.name);
-      return show18 ? isAdult : !isAdult;
-    }).toList();
-    List<SkyStreamProvider> ordered;
-    if (show18) {
-      ordered = filtered;
-    } else {
+    final lower = p.name.toLowerCase();
+    if (lower.contains('3xchina')) return false;
+    final isAdult = isAdultText(p.name);
+    return show18 ? isAdult : !isAdult;
+  }).toList();
+  List<SkyStreamProvider> ordered;
+  if (show18) {
+    int adultScore(String name) {
+      final n = name.toLowerCase();
+      if (n.contains('desi') || n.contains('pak') || n.contains('punjabi') ||
+          n.contains('viral') || n.contains('ullu') || n.contains('altbalaji') ||
+          n.contains('kooku') || n.contains('primeplay') || n.contains('voovi') ||
+          n.contains('indian')) return 0;
+      if (n.contains('missav') || n.contains('jav') || n.contains('netflav') ||
+          n.contains('asian') || n.contains('doeda') || n.contains('fapix')) return 1;
+      if (n.contains('eporner') || n.contains('spankbang') || n.contains('xhamster') ||
+          n.contains('hqporner') || n.contains('pornhub') || n.contains('xnxx') ||
+          n.contains('xvideos')) return 2;
+      return 3;
+    }
+    ordered = [...filtered]
+      ..sort((a, b) => adultScore(a.name).compareTo(adultScore(b.name)));
+  } else {
       final nonAnime = filtered.where((p) => !isAnimeName(p.name)).toList();
       final animeOnly = filtered.where((p) => isAnimeName(p.name)).toList();
       ordered = [...nonAnime, ...animeOnly.take(2)];
