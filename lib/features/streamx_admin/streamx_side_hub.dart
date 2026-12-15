@@ -199,7 +199,6 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
     final ctrl = VlcPlayerController(
       mediaSource: VlcMediaSource(uri: uri, isLive: true),
       autoPlay: true,
-      options: VlcPlayerOptions(http: VlcHttpOptions(['--http-user-agent=Mozilla/5.0'])),
     );
 
     void listener() {
