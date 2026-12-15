@@ -13,6 +13,9 @@ import '../../../../core/network/clearance/site_checks.dart';
 
 import '../../../core/services/tmdb_service.dart';
 import '../../../core/network/dio_client_provider.dart';
+import '../../../core/addons/data/addon_repository.dart';
+import '../../addons/presentation/addon_providers.dart';
+import '../../../core/cloudstream/cloudstream_provider.dart';
 import './home_state.dart';
 
 part 'home_provider.g.dart';
@@ -41,6 +44,7 @@ class HomeData extends _$HomeData {
     _fetchToken++;
     final activeProvider = ref.watch(activeProviderProvider);
     final allExt = ref.watch(extensionManagerProvider);
+    ref.watch(addonRepositoryProvider);
     if (activeProvider == null && allExt.isEmpty) {
       return const HomeNoProvider();
     }
@@ -95,13 +99,13 @@ class HomeData extends _$HomeData {
     final lower = p.name.toLowerCase();
     if (lower.contains('3xchina')) return false;
     final isAdult = isAdultText(p.name);
-    return show18 ? (isAdult || lower.contains('nuvio') || lower.contains('stremio')) : !isAdult;
+    return show18 ? (isAdult || lower.contains('nuvio') || lower.contains('stremio') || lower.contains('sky')) : (!isAdult && (activeProvider != null || lower.contains('nuvio') || lower.contains('stremio') || lower.contains('webstreamr')));
   }).toList();
   List<SkyStreamProvider> ordered;
   if (show18) {
     int adultScore(String name) {
       final n = name.toLowerCase();
-      if (n.contains('desi') || n.contains('pak') || n.contains('punjabi') ||
+      if (n.contains('viral') || n.contains('hd') || n.contains('4k') || n.contains('clip') || n.contains('desi') || n.contains('pak') || n.contains('punjabi') ||
           n.contains('viral') || n.contains('ullu') || n.contains('altbalaji') ||
           n.contains('kooku') || n.contains('primeplay') || n.contains('voovi') ||
           n.contains('indian')) return 0;
@@ -151,7 +155,7 @@ class HomeData extends _$HomeData {
           tmdb.multiSearch(query: 'uncensored', language: 'en-US').catchError((_) => <MultimediaItem>[]),
           tmdb.getPopularMovies(language: 'en-US').catchError((_) => <MultimediaItem>[]),
         ]);
-        final vipTitles = ['18+ VIP • Indian & Desi Hot Series', '18+ VIP • Pakistani & Urdu Mature', '18+ VIP • Viral & Bold Videos', '18+ VIP • Uncensored Specials', '18+ VIP • Popular Tonight'];
+        final vipTitles = ['18+ VIP • Trending & Viral Now', '18+ VIP • Pakistani & Urdu Mature', '18+ VIP • Viral & Bold Videos', '18+ VIP • Uncensored Specials', '18+ VIP • Popular Tonight'];
         for (int i = 0; i < vipRes.length; i++) {
           if (vipRes[i].isNotEmpty) merged[vipTitles[i]] = vipRes[i];
         }
@@ -178,7 +182,6 @@ class HomeData extends _$HomeData {
         }
         if (merged.isNotEmpty) {
           state = HomeSuccess(Map<String, List<MultimediaItem>>.from(merged));
-          return;
         }
       }
       if (ordered.isNotEmpty) {
@@ -194,10 +197,11 @@ class HomeData extends _$HomeData {
         } catch (_) {}
       }
       if (ordered.length > 1) {
-        final extra = ordered.skip(1).take(5).toList();
-        for (int i = 0; i < extra.length; i += 3) {
+        final extra = ordered.skip(1).toList();
+        final step = show18 ? 2 : 3;
+        for (int i = 0; i < extra.length; i += step) {
           if (!_isCurrent(token)) return;
-          final slice = extra.skip(i).take(3).toList();
+          final slice = extra.skip(i).take(step).toList();
           final batch = await Future.wait(
             slice.map((p) async {
               try {
@@ -233,6 +237,55 @@ class HomeData extends _$HomeData {
         if (check != null) {
           state = HomeError('${check.site} needs a check');
           return;
+        }
+      }
+      // Load Stremio Add-on Catalogs (Normal Home = non-adult Stremio, 18+ VIP = Adult Stremio + CloudStream 18+)
+      final stremioAddons = ref.read(addonRepositoryProvider).enabled;
+      final stremioCatalogs = <MapEntry<ManagedAddon, AddonCatalog>>[];
+      for (final addon in stremioAddons) {
+        final manifest = addon.manifest;
+        if (manifest == null || !manifest.hasResource('catalog')) continue;
+        final addonTag = '${manifest.name} ${addon.manifestUrl}';
+        final addonIs18 = isAdultText(addonTag);
+        for (final catalog in manifest.catalogs) {
+          if (catalog.requiresSearch || catalog.requiresOtherExtra) continue;
+          final catIs18 = addonIs18 || isAdultText('${catalog.name} ${catalog.id}');
+          if (show18 ? catIs18 : !catIs18) {
+            stremioCatalogs.add(MapEntry(addon, catalog));
+          }
+        }
+      }
+      for (int i = 0; i < stremioCatalogs.length; i += 3) {
+        if (!_isCurrent(token)) return;
+        final slice = stremioCatalogs.skip(i).take(3).toList();
+        final catRes = await Future.wait(
+          slice.map((entry) async {
+            try {
+              final r = await ref.read(
+                addonCatalogItemsProvider(
+                  entry.key.manifestUrl,
+                  entry.value.type,
+                  entry.value.id,
+                ).future,
+              ).timeout(const Duration(seconds: 7));
+              final items = r.items.map((e) => e.toMultimediaItem()).toList();
+              final title = '${entry.key.manifest?.name ?? 'Stremio'} • ${entry.value.name}';
+              return MapEntry(title, items);
+            } catch (_) {
+              return const MapEntry('', <MultimediaItem>[]);
+            }
+          }),
+        );
+        if (!_isCurrent(token)) return;
+        bool stremioAdded = false;
+        for (final cr in catRes) {
+          if (cr.key.isNotEmpty && cr.value.isNotEmpty && matchesCat(cr.key, cr.value)) {
+            merged[cr.key] = cr.value;
+            stremioAdded = true;
+          }
+        }
+        if (stremioAdded && merged.isNotEmpty) {
+          state = HomeSuccess(Map<String, List<MultimediaItem>>.from(merged));
         }
       }
       state = HomeSuccess(merged);

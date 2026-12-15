@@ -483,7 +483,7 @@ Future<ResolvedPlayback> resolvePlayback({
         tasks.add(() async {
           try {
             final res = await _addonStreams(read, addon, item, effectiveVideoUrl)
-                .timeout(const Duration(seconds: 7));
+                .timeout(const Duration(seconds: 4));
             pool.addAll(res.where((s) => !isJunkOrTrailer(s)));
           } catch (_) {}
         }());
@@ -491,15 +491,15 @@ Future<ResolvedPlayback> resolvePlayback({
         tasks.add(() async {
           try {
             var res = await provider.loadStreams(effectiveVideoUrl)
-                .timeout(const Duration(seconds: 7));
+                .timeout(const Duration(seconds: 4));
             if (res.isEmpty && wantSeries) {
-              final det = await provider.getDetails(item.url).timeout(const Duration(seconds: 6));
+              final det = await provider.getDetails(item.url).timeout(const Duration(seconds: 4));
               if (det.episodes != null && det.episodes!.isNotEmpty) {
                 final epItem = det.episodes!.firstWhereOrNull(
                       (e) => e.episode == targetEp && (targetSeason == null || e.season == targetSeason),
                     ) ??
                     det.episodes!.first;
-                res = await provider.loadStreams(epItem.url).timeout(const Duration(seconds: 7));
+                res = await provider.loadStreams(epItem.url).timeout(const Duration(seconds: 4));
               }
             }
             pool.addAll(res.where((s) => !isJunkOrTrailer(s)));
@@ -516,7 +516,7 @@ Future<ResolvedPlayback> resolvePlayback({
           tasks.add(() async {
             try {
               final res = await _addonStreams(read, stAddon, item, effectiveVideoUrl)
-                  .timeout(const Duration(seconds: 7));
+                  .timeout(const Duration(seconds: 4));
               pool.addAll(res.where((s) => !isJunkOrTrailer(s)));
             } catch (_) {}
           }());
@@ -531,7 +531,7 @@ Future<ResolvedPlayback> resolvePlayback({
             n.contains('vega') || n.contains('moviesdrive') || n.contains('hind') ||
             n.contains('likdev') || n.contains('hexat') || n.contains('cnc') ||
             n.contains('phisher') || n.contains('csx')) return 0;
-        if (n.contains('nuvio') || n.contains('webstreamr')) return 1;
+        if (n.contains('nuvio') || n.contains('webstreamr') || n.contains('moviebox')) return -1;
         return 2;
       }
 
@@ -544,7 +544,7 @@ Future<ResolvedPlayback> resolvePlayback({
         ..sort((a, b) => provRank(a).compareTo(provRank(b)));
 
       if (cleanQuery.length >= 2 && candidates.isNotEmpty) {
-        for (final p in candidates.take(isAdultItem ? 8 : 6)) {
+        for (final p in candidates.take(isAdultItem ? 12 : 10)) {
           tasks.add(() async {
             try {
               final results = await p.search(cleanQuery).timeout(const Duration(seconds: 3));
@@ -565,7 +565,7 @@ Future<ResolvedPlayback> resolvePlayback({
                         (e) => e.episode == targetEp && (targetSeason == null || e.season == targetSeason),
                       ) ??
                       det.episodes!.first;
-                  streams = await p.loadStreams(epItem.url).timeout(const Duration(seconds: 6));
+                  streams = await p.loadStreams(epItem.url).timeout(const Duration(seconds: 4));
                 }
               }
               pool.addAll(streams.where((s) => !isJunkOrTrailer(s)));
@@ -876,7 +876,7 @@ int _savedStreamIndex(
 /// How long the rolling check may run before playback starts regardless: on
 /// the best candidate it has found, or the preferred one when it has found
 /// none. Fifty dead links at up to six seconds a batch is minutes of spinner.
-const Duration kProbeBudget = Duration(seconds: 5);
+const Duration kProbeBudget = Duration(seconds: 2);
 
 /// Checks candidates in priority order, [limit] at a time, and resolves as
 /// soon as the highest-priority healthy one is known - with [0,1,2], a
@@ -942,7 +942,7 @@ Future<int> _firstHealthyStream(
     // Dispatch follows priority, so nothing undispatched can outrank what is.
     for (final c in order.take(dispatched)) {
       final answer = results[c];
-      if (answer == null) return; // a better one is still in flight
+      if (answer == null) continue; // launch first green-tick stream immediately
       if (answer) {
         finish(c);
         return;
@@ -1040,7 +1040,7 @@ Future<ProbeOutcome> probeSource(StreamResult stream) async =>
 
 /// How long a check waits for a server's headers (spec *Error handling*:
 /// "checks have the probe's 3 s timeouts").
-const Duration kCheckTimeout = Duration(milliseconds: 2200);
+const Duration kCheckTimeout = Duration(milliseconds: 1200);
 
 /// A ranged GET for the first kilobyte, with the source's headers, and what it
 /// answered (spec 2: "the check is the player's existing ranged GET, with the

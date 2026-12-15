@@ -43,6 +43,8 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
   final _passCtrl = TextEditingController();
   bool _obscureLoginPass = true;
   bool _obscureResetPass = true;
+  bool _obscurePass = true;
+  bool _obscureAdminPass = true;
 
   final _aNameCtrl = TextEditingController(text: 'Tariq');
   final _aEmailCtrl = TextEditingController(text: 'streamx.prime001@gmail.com');
@@ -240,7 +242,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
             force: force,
             retryFailedOnly: retryFailedOnly,
           )
-          .timeout(const Duration(seconds: 5));
+          .timeout(const Duration(minutes: 10));
     } catch (_) {}
     await StreamXSetupManager.instance.markSkippedOrAccepted();
     if (mounted) {
@@ -335,7 +337,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(24),
           child: Image.asset(
-            'assets/streamx_logo.png',
+            'assets/images/streamx_logo_main.png',
             fit: BoxFit.cover,
             errorBuilder: (_, __, ___) => Container(
               color: const Color(0xFF162244),
@@ -364,7 +366,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
     }
     if (_unlocked && _setup) {
       return Scaffold(
-        backgroundColor: const Color(0xFF070B14),
+        backgroundColor: const Color(0xFF000000),
         body: SafeArea(
           child: Center(
             child: Padding(
@@ -372,7 +374,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
               child: ValueListenableBuilder<StreamXSetupSnapshot>(
                 valueListenable: StreamXSetupManager.instance.state,
                 builder: (context, snap, _) {
-                  final order = ['SkyStream', 'CloudStream', 'Nuvio', 'Stremio'];
+                  final order = ['Nuvio', 'Stremio', 'CloudStream', 'SkyStream'];
                   int stepIdx = 1;
                   String statusLine = snap.activeBanner;
                   for (int i = 0; i < order.length; i++) {
@@ -380,9 +382,8 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
                     if (m != null && m.phase == EngineRunPhase.installing) {
                       stepIdx = i + 1;
                       if (m.discovered > 0) {
-                        statusLine =
-                            'First Time Loading...';
-                      } else if (m.currentItem.isNotEmpty) {
+                  statusLine = '$stepIdx/4 ${order[i]}: ${m.installed}/${m.discovered} installed';
+                } else if (m.currentItem.isNotEmpty) {
                         statusLine = '$stepIdx/4 ${m.currentItem}';
                       }
                       break;
@@ -391,17 +392,8 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
                   return Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Center(child: ClipRRect(borderRadius: BorderRadius.circular(20), child: Image.asset('assets/images/streamx_logo_gold_cyan.png', width: 82, height: 82, fit: BoxFit.cover))), const SizedBox(height: 10), const Text(
-                        'STREAMX PRIME',
-                        textAlign: TextAlign.center,
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 25,
-                          fontWeight: FontWeight.w900,
-                          letterSpacing: 1.5,
-                        ),
-                      ),
-                      const SizedBox(height: 10),
+                      Center(child: Image.asset('assets/images/streamx_logo_main.png', width: 150, height: 150, fit: BoxFit.contain)),
+                const SizedBox(height: 10),
                       const Text(
                         'First Time Loading...',
                         textAlign: TextAlign.center,
@@ -447,7 +439,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
                       ),
                       const SizedBox(height: 16),
                       const Text(
-                        'Please wait a few seconds...',
+                        'Installing all 4 engines (1-3 mins on first launch)...',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: Colors.white54,
@@ -564,20 +556,14 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
 
     // Pure Black & White Login / Registration + Rs. 150 Payment Screen
     return Scaffold(
-      backgroundColor: const Color(0xFF070B14),
+      backgroundColor: const Color(0xFF000000),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Center(child: ClipRRect(borderRadius: BorderRadius.circular(20), child: Image.asset('assets/images/streamx_logo_gold_cyan.png', width: 88, height: 88, fit: BoxFit.cover))),
-              const SizedBox(height: 12),
-              const Text(
-                'STREAMX PRIME',
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Colors.white, fontSize: 28, fontWeight: FontWeight.w900, letterSpacing: 1.4),
-              ),
+              Center(child: Image.asset('assets/images/streamx_logo_main.png', width: 145, height: 145, fit: BoxFit.contain)),
               const SizedBox(height: 4),
               const Text(
                 '4K Movies • Dramas • All-Country Live TV • Zero Reset',
@@ -656,12 +642,16 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
                       const SizedBox(height: 10),
                       TextField(
                         controller: _passCtrl,
-                        obscureText: true,
+                        obscureText: _obscurePass,
                         style: const TextStyle(color: Colors.white),
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Password',
-                          labelStyle: TextStyle(color: Colors.white70),
-                          prefixIcon: Icon(Icons.lock, color: Colors.white),
+                          labelStyle: const TextStyle(color: Colors.white70),
+                          prefixIcon: const Icon(Icons.lock, color: Colors.white),
+                          suffixIcon: IconButton(
+                            icon: Icon(_obscurePass ? Icons.visibility_off : Icons.visibility, color: Colors.white70),
+                            onPressed: () => setState(() => _obscurePass = !_obscurePass),
+                          ),
                         ),
                       ),
                       const SizedBox(height: 14),
@@ -921,7 +911,7 @@ class _StreamXAdminDashboardScreenState extends State<StreamXAdminDashboardScree
       if (u['status'] == 'active') act++;
     }
     return Scaffold(
-      backgroundColor: const Color(0xFF070B14),
+      backgroundColor: const Color(0xFF000000),
       appBar: AppBar(
         backgroundColor: const Color(0xFF111111),
         title: const Text('Tariq Admin Panel', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),

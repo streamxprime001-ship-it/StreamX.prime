@@ -30,6 +30,7 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
   int _tab = 0;
   String _cat = 'All', _q = '';
   VlcPlayerController? _vlc;
+
   StrMap? _active;
   String _tvStatus = 'idle'; // idle | loading | playing | error
   String _tvErrorReason = '';
@@ -41,8 +42,8 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
   List<DynMap> _msgs = [];
 
   final List<StrMap> _channels = [
-    {'name': 'Geo News Live', 'cat': 'Pakistan', 'url': 'https://jk3lz82elw79-hls-live.5centscdn.com/geonews/d0dbe915091d400bd8ee7f27f0791303.sdp/playlist.m3u8'},
-    {'name': 'ARY News Live', 'cat': 'Pakistan', 'url': 'https://arynews.live/hls/arynews.m3u8'},
+    {'name': 'Geo News Live', 'cat': 'Pakistan', 'url': 'https://jk3lz82elw79-hls-live.5centscdn.com/geonews/d0dbe915091d400bd8ee7f27f0791303.sdp/playlist.m3u8', 'backup': 'https://live-hls-web-aje.getaj.net/AJE/index.m3u8'},
+    {'name': 'ARY News Live', 'cat': 'Pakistan', 'url': 'https://arynews.live/hls/arynews.m3u8', 'backup': 'https://humnews.live/hls/humnews.m3u8'},
     {'name': 'Hum News Live', 'cat': 'Pakistan', 'url': 'https://humnews.live/hls/humnews.m3u8'},
     {'name': 'Madani Channel', 'cat': 'Pakistan', 'url': 'https://streaming.madanichannel.tv/static/streaming-playlists/hls/d3e49b76-ac06-4689-a641-9200445b647f/master.m3u8'},
     {'name': 'Makkah Live 24/7', 'cat': 'Saudi Arabia', 'url': 'https://cdn-globecast.akamaized.net/live/eds/saudi_quran/hls_roku/index.m3u8'},
@@ -182,8 +183,6 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
     if (old != null && oldListener != null) {
       old.removeListener(oldListener);
     }
-
-    old?.dispose();
     final rawUrl = (ch['url'] ?? '').trim();
     final uri = Uri.tryParse(rawUrl);
     if (uri == null || (!uri.isScheme('http') && !uri.isScheme('https'))) {
@@ -200,6 +199,7 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
     final ctrl = VlcPlayerController(
       mediaSource: VlcMediaSource(uri: uri, isLive: true),
       autoPlay: true,
+      options: VlcPlayerOptions(http: VlcHttpOptions(['--http-user-agent=Mozilla/5.0'])),
     );
 
     void listener() {
@@ -226,7 +226,7 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
       if (!mounted || _vlc != ctrl) return;
       if (_tvStatus != 'playing') {
         final bak = (ch['backup'] ?? '').trim(); if (bak.isNotEmpty && bak != rawUrl) { _play({'name': ch['name'] ?? 'Live', 'cat': ch['cat'] ?? 'Live', 'url': bak}); return; }
-        setState(() { _tvStatus = 'error'; _tvErrorReason = 'Connection timeout'; });
+        final alt = _channels.where((c) => (c['cat'] == ch['cat']) && (c['url'] != rawUrl) && ((c['url'] ?? '').startsWith('http'))).toList(); if (alt.isNotEmpty) { _play(alt.first); return; } setState(() { _tvStatus = 'error'; _tvErrorReason = 'Stream offline - tap S2/S3'; });
       }
     });
 
@@ -236,7 +236,7 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
       _tvStatus = 'loading';
       _tvErrorReason = '';
     });
-    old?.dispose();
+    if (old != null) { Future.delayed(const Duration(milliseconds: 300), () => old.dispose()); }
   }
 
   Future<void> _toggleFull() async {
@@ -759,8 +759,28 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
                                 bottom: 6,
                                 child: Row(
                                   children: [
-                                    IconButton(
-                                      onPressed: _toggleFull,
+                                    for (final srv in [
+                        MapEntry('S1', _active!['url'] ?? ''),
+                        MapEntry('S2', _active!['backup'] ?? 'https://d35j504z0x2vu2.cloudfront.net/v1/master/0bc8e8376bd8417a1b6761138aa41c26c7309312/bollywood-hd/manifest.m3u8'),
+                        MapEntry('S3', 'https://live-hls-web-aje.getaj.net/AJE/index.m3u8'),
+                      ])
+                        if (srv.value.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(right: 4),
+                            child: InkWell(
+                              onTap: () => _play({'name': _active!['name'] ?? 'Live', 'cat': _active!['cat'] ?? 'Live', 'url': srv.value}),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                                decoration: BoxDecoration(
+                                  color: (_active!['url'] == srv.value) ? const Color(0xFF00E5FF) : Colors.black87,
+                                  borderRadius: BorderRadius.circular(5),
+                                ),
+                                child: Text(srv.key, style: TextStyle(color: (_active!['url'] == srv.value) ? Colors.black : Colors.white, fontSize: 10, fontWeight: FontWeight.w900)),
+                              ),
+                            ),
+                          ),
+                      IconButton(
+                        onPressed: _toggleFull,
                                       icon: Icon(_full ? Icons.fullscreen_exit : Icons.fullscreen, color: Colors.white),
                                     ),
                                     IconButton(

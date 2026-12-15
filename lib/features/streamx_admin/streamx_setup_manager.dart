@@ -198,99 +198,193 @@ class StreamXSetupManager {
 
     try {
       // =====================================================
-      // ENGINE 1: SKYSTREAM
+      // ENGINE 3: NUVIO SCRAPERS
       // =====================================================
       _updateEngine(
-        'SkyStream',
+        'Nuvio',
         (c) => c.copyWith(
           phase: EngineRunPhase.installing,
-          currentItem: 'Syncing SkyStream repositories...',
+          discovered: StreamXAtoZRepos.defaultNuvioRepos.length,
+          currentItem: 'Syncing Nuvio repositories...',
         ),
-        banner: '1/4 SkyStream: Syncing Repositories...',
+        banner: '1/4 Nuvio: Syncing Scrapers...',
       );
       try {
-        final skyCtrl = ref.read(extensionsControllerProvider.notifier);
-        await skyCtrl.ensureInitialized().timeout(const Duration(seconds: 20));
-        for (final repoUrl in StreamXAtoZRepos.defaultSkyStreamRepos) {
-          try {
-            await skyCtrl.addRepository(repoUrl).timeout(const Duration(seconds: 8));
-          } catch (_) {}
-        }
-        await Future.delayed(const Duration(seconds: 2));
-        final st = ref.read(extensionsControllerProvider);
-        final allSky = st.availablePlugins.values.expand((e) => e).toList();
-        final installedPkgs =
-            st.installedPlugins.map((e) => e.packageName).toSet();
-
-        int okCount = 0;
-        int failCount = 0;
-        final toInstall = <dynamic>[];
-        for (final p in allSky) {
-          final key = 'sky:${p.packageName}';
-          if (installedPkgs.contains(p.packageName)) {
+        final nuvioCtrl = ref.read(nuvioRepositoryProvider.notifier);
+        int nOk = 0;
+        int nFail = 0;
+        for (final nUrl in StreamXAtoZRepos.defaultNuvioRepos) {
+          final key = 'nuvio:$nUrl';
+          bool ok = false;
+          for (int attempt = 1; attempt <= 1 && !ok; attempt++) {
+            try {
+              final nRepo = await nuvioCtrl
+                  .addRepository(nUrl)
+                  .timeout(const Duration(seconds: 6));
+              await nuvioCtrl
+                  .prefetchCode(nRepo)
+                  .timeout(const Duration(seconds: 8));
+              final latest = ref
+                  .read(nuvioRepositoryProvider)
+                  .repos
+                  .where((r) => r.manifestUrl == nUrl)
+                  .firstOrNull;
+              ok = latest != null && true;
+            } catch (_) {}
+          }
+          if (ok) {
             verifiedSet.add(key);
             failedSet.remove(key);
-            okCount++;
+            nOk++;
           } else {
-            toInstall.add(p);
+            failedSet.add(key);
+            nFail++;
           }
+          _updateEngine(
+            'Nuvio',
+            (c) => c.copyWith(
+              discovered: StreamXAtoZRepos.defaultNuvioRepos.length,
+              installed: nOk,
+              failed: nFail,
+              currentItem: nUrl.split('/').last,
+            ),
+          );
         }
-
-        _updateEngine(
-          'SkyStream',
-          (c) => c.copyWith(
-            discovered: allSky.length,
-            installed: okCount,
-            failed: failCount,
-            currentItem: 'Installing ${toInstall.length} SkyStream providers...',
-          ),
-        );
-
-        if (toInstall.isNotEmpty) {
-          try {
-            await skyCtrl
-                .installPlugins(toInstall.cast())
-                .timeout(const Duration(seconds: 20));
-          } catch (_) {}
-          final afterSt = ref.read(extensionsControllerProvider);
-          final afterPkgs =
-              afterSt.installedPlugins.map((e) => e.packageName).toSet();
-          okCount = 0;
-          failCount = 0;
-          for (final p in allSky) {
-            final key = 'sky:${p.packageName}';
-            if (afterPkgs.contains(p.packageName)) {
-              verifiedSet.add(key);
-              failedSet.remove(key);
-              okCount++;
-            } else {
-              failedSet.add(key);
-              failCount++;
-            }
-          }
-        }
-
-        _updateEngine(
-          'SkyStream',
-          (c) => c.copyWith(
-            phase: failCount == 0
-                ? EngineRunPhase.completed
-                : EngineRunPhase.partial,
-            discovered: allSky.length,
-            installed: okCount,
-            failed: failCount,
-            currentItem: failCount == 0
-                ? 'All SkyStream providers verified'
-                : '$failCount provider(s) failed',
-          ),
-        );
         await saveProgress();
+        _updateEngine(
+          'Nuvio',
+          (c) => c.copyWith(
+            phase: nFail == 0 ? EngineRunPhase.completed : EngineRunPhase.partial,
+            currentItem: nFail == 0
+                ? 'All Nuvio scrapers verified'
+                : '$nFail repository failed',
+          ),
+        );
       } catch (_) {
         _updateEngine(
-          'SkyStream',
+          'Nuvio',
           (c) => c.copyWith(
             phase: EngineRunPhase.partial,
-            currentItem: 'SkyStream sync interrupted',
+            currentItem: 'Nuvio sync failed',
+          ),
+        );
+      }
+
+      // =====================================================
+      // ENGINE 4: STREMIO ADD-ONS
+      // =====================================================
+      final allAddons = <String>{
+        ...StreamXAtoZRepos.defaultStremioAddons,
+        ...StreamXAtoZRepos.adultStremioAddons,
+      }.toList();
+
+      _updateEngine(
+        'Stremio',
+        (c) => c.copyWith(
+          phase: EngineRunPhase.installing,
+          discovered: allAddons.length,
+          currentItem: 'Verifying Stremio add-ons...',
+        ),
+        banner: '2/4 Stremio: Installing Add-ons...',
+      );
+      try {
+        final stremioCtrl = ref.read(addonRepositoryProvider.notifier);
+        try {
+          await stremioCtrl.autoUpdate().timeout(const Duration(seconds: 12));
+        } catch (_) {}
+
+        String normAddonUrl(String u) => u
+            .trim()
+            .replaceFirst('stremio://', 'https://')
+            .replaceAll(RegExp(r'/+$'), '');
+
+        bool isAddonVerified(String url) {
+          final target = normAddonUrl(url);
+          return ref.read(addonRepositoryProvider).addons.any(
+                (a) =>
+                    normAddonUrl(a.manifestUrl) == target && a.manifest != null,
+              );
+        }
+
+        int sOk = 0;
+        int sFail = 0;
+        final pendingAddons = <String>[];
+        for (final aUrl in allAddons) {
+          final key = 'stremio:$aUrl';
+          if (isAddonVerified(aUrl)) {
+            verifiedSet.add(key);
+            failedSet.remove(key);
+            sOk++;
+          } else {
+            pendingAddons.add(aUrl);
+          }
+        }
+        _updateEngine(
+          'Stremio',
+          (c) => c.copyWith(
+            discovered: allAddons.length,
+            installed: sOk,
+            failed: sFail,
+            currentItem: pendingAddons.isEmpty
+                ? 'All Stremio add-ons verified'
+                : 'Installing ${pendingAddons.length} Stremio add-ons...',
+          ),
+        );
+
+        for (int i = 0; i < pendingAddons.length; i += 5) {
+          final batch = pendingAddons.skip(i).take(5).toList();
+          await Future.wait(batch.map((aUrl) async {
+            final key = 'stremio:$aUrl';
+            bool ok = false;
+            for (int attempt = 1; attempt <= 1 && !ok; attempt++) {
+              try {
+                await stremioCtrl
+                    .install(aUrl)
+                    .timeout(const Duration(seconds: 6));
+                ok = isAddonVerified(aUrl);
+              } catch (_) {
+                if (attempt == 1) {
+                  await Future.delayed(const Duration(milliseconds: 400));
+                }
+              }
+            }
+            if (ok) {
+              verifiedSet.add(key);
+              failedSet.remove(key);
+              sOk++;
+            } else {
+              failedSet.add(key);
+              sFail++;
+            }
+          }));
+          _updateEngine(
+            'Stremio',
+            (c) => c.copyWith(
+              discovered: allAddons.length,
+              installed: sOk,
+              failed: sFail,
+              currentItem: Uri.tryParse(batch.last)?.host ?? batch.last,
+            ),
+          );
+          await Future.delayed(const Duration(milliseconds: 80));
+        }
+
+        await saveProgress();
+        _updateEngine(
+          'Stremio',
+          (c) => c.copyWith(
+            phase: sFail == 0 ? EngineRunPhase.completed : EngineRunPhase.partial,
+            currentItem: sFail == 0
+                ? 'All $sOk Stremio add-ons verified'
+                : '$sFail add-on(s) unavailable or timed out',
+          ),
+        );
+      } catch (_) {
+        _updateEngine(
+          'Stremio',
+          (c) => c.copyWith(
+            phase: EngineRunPhase.partial,
+            currentItem: 'Stremio queue interrupted',
           ),
         );
       }
@@ -304,7 +398,7 @@ class StreamXSetupManager {
           phase: EngineRunPhase.installing,
           currentItem: 'Fetching all CloudStream repositories...',
         ),
-        banner: '2/4 CloudStream: Loading All Repositories...',
+        banner: '3/4 CloudStream: Loading All Repositories...',
       );
       try {
         final csCtrl = ref.read(cloudStreamRepositoryProvider.notifier);
@@ -318,7 +412,7 @@ class StreamXSetupManager {
         try {
           final res = await Dio()
               .get<dynamic>(StreamXAtoZRepos.cloudStreamMasterIndex)
-              .timeout(const Duration(seconds: 15));
+              .timeout(const Duration(seconds: 5));
           final rawData = res.data is String
               ? jsonDecode(res.data as String)
               : res.data;
@@ -333,8 +427,8 @@ class StreamXSetupManager {
 
         int deadRepos = 0;
         final urlList = repoUrls.where((u) => u.isNotEmpty).toList();
-        for (int i = 0; i < urlList.length; i += 4) {
-          final batch = urlList.skip(i).take(4).toList();
+        for (int i = 0; i < urlList.length; i += 6) {
+          final batch = urlList.skip(i).take(6).toList();
           _updateEngine(
             'CloudStream',
             (c) => c.copyWith(
@@ -404,10 +498,10 @@ class StreamXSetupManager {
                 'Queued ${pendingPlugins.length} plugins for installation...',
           ),
           banner:
-              '2/4 CloudStream: Installing ${pendingPlugins.length} Plugins...',
+              '3/4 CloudStream: Installing ${pendingPlugins.length} Plugins...',
         );
 
-        for (int i = 0; i < pendingPlugins.length; i += 4) {
+        for (int i = 0; i < pendingPlugins.length; i += 6) {
           final chunk = pendingPlugins.skip(i).take(2).toList();
           await Future.wait(chunk.map((plugin) async {
             final key = 'cs:${plugin.repositoryUrl}|${plugin.internalName}';
@@ -417,11 +511,11 @@ class StreamXSetupManager {
               return;
             }
             bool ok = false;
-            for (int attempt = 1; attempt <= 3 && !ok; attempt++) {
+            for (int attempt = 1; attempt <= 1 && !ok; attempt++) {
               try {
                 await csCtrl
                     .install(plugin, deferPublish: true)
-                    .timeout(const Duration(seconds: 12));
+                    .timeout(const Duration(seconds: 5));
                 ok = isPluginVerifiedOnDisk(plugin);
               } catch (_) {
                 if (attempt == 1) {
@@ -472,9 +566,9 @@ class StreamXSetupManager {
           (c) => c.copyWith(
             currentItem: 'Retrying ${retryCs.length} remaining plugins...',
             ),
-          banner: '2/4 CloudStream: Retrying ${retryCs.length} remaining...',
+          banner: '3/4 CloudStream: Retrying ${retryCs.length} remaining...',
         );
-        for (int i = 0; i < retryCs.length; i += 4) {
+        for (int i = 0; i < retryCs.length; i += 6) {
           if (DateTime.now().isAfter(setupDeadline)) break;
           final chunk = retryCs.skip(i).take(2).toList();
           await Future.wait(chunk.map((plugin) async {
@@ -487,7 +581,7 @@ class StreamXSetupManager {
             try {
               await csCtrl
                   .install(plugin, deferPublish: true)
-                  .timeout(const Duration(seconds: 15));
+                  .timeout(const Duration(seconds: 5));
               if (isPluginVerifiedOnDisk(plugin)) {
                 verifiedSet.add(key);
                 failedSet.remove(key);
@@ -533,193 +627,99 @@ class StreamXSetupManager {
       }
 
       // =====================================================
-      // ENGINE 3: NUVIO SCRAPERS
+      // ENGINE 1: SKYSTREAM
       // =====================================================
       _updateEngine(
-        'Nuvio',
+        'SkyStream',
         (c) => c.copyWith(
           phase: EngineRunPhase.installing,
-          discovered: StreamXAtoZRepos.defaultNuvioRepos.length,
-          currentItem: 'Syncing Nuvio repositories...',
+          currentItem: 'Syncing SkyStream repositories...',
         ),
-        banner: '3/4 Nuvio: Syncing Scrapers...',
+        banner: '4/4 SkyStream: Syncing Repositories...',
       );
       try {
-        final nuvioCtrl = ref.read(nuvioRepositoryProvider.notifier);
-        int nOk = 0;
-        int nFail = 0;
-        for (final nUrl in StreamXAtoZRepos.defaultNuvioRepos) {
-          final key = 'nuvio:$nUrl';
-          bool ok = false;
-          for (int attempt = 1; attempt <= 3 && !ok; attempt++) {
-            try {
-              final nRepo = await nuvioCtrl
-                  .addRepository(nUrl)
-                  .timeout(const Duration(seconds: 25));
-              await nuvioCtrl
-                  .prefetchCode(nRepo)
-                  .timeout(const Duration(seconds: 8));
-              final latest = ref
-                  .read(nuvioRepositoryProvider)
-                  .repos
-                  .where((r) => r.manifestUrl == nUrl)
-                  .firstOrNull;
-              ok = latest != null && true;
-            } catch (_) {}
-          }
-          if (ok) {
+        final skyCtrl = ref.read(extensionsControllerProvider.notifier);
+        await skyCtrl.ensureInitialized().timeout(const Duration(seconds: 6));
+        for (final repoUrl in StreamXAtoZRepos.defaultSkyStreamRepos) {
+          try {
+            await skyCtrl.addRepository(repoUrl).timeout(const Duration(seconds: 8));
+          } catch (_) {}
+        }
+        await Future.delayed(const Duration(seconds: 2));
+        final st = ref.read(extensionsControllerProvider);
+        final allSky = st.availablePlugins.values.expand((e) => e).toList();
+        final installedPkgs =
+            st.installedPlugins.map((e) => e.packageName).toSet();
+
+        int okCount = 0;
+        int failCount = 0;
+        final toInstall = <dynamic>[];
+        for (final p in allSky) {
+          final key = 'sky:${p.packageName}';
+          if (installedPkgs.contains(p.packageName)) {
             verifiedSet.add(key);
             failedSet.remove(key);
-            nOk++;
+            okCount++;
           } else {
-            failedSet.add(key);
-            nFail++;
-          }
-          _updateEngine(
-            'Nuvio',
-            (c) => c.copyWith(
-              discovered: StreamXAtoZRepos.defaultNuvioRepos.length,
-              installed: nOk,
-              failed: nFail,
-              currentItem: nUrl.split('/').last,
-            ),
-          );
-        }
-        await saveProgress();
-        _updateEngine(
-          'Nuvio',
-          (c) => c.copyWith(
-            phase: nFail == 0 ? EngineRunPhase.completed : EngineRunPhase.partial,
-            currentItem: nFail == 0
-                ? 'All Nuvio scrapers verified'
-                : '$nFail repository failed',
-          ),
-        );
-      } catch (_) {
-        _updateEngine(
-          'Nuvio',
-          (c) => c.copyWith(
-            phase: EngineRunPhase.partial,
-            currentItem: 'Nuvio sync failed',
-          ),
-        );
-      }
-
-      // =====================================================
-      // ENGINE 4: STREMIO ADD-ONS
-      // =====================================================
-      final allAddons = <String>{
-        ...StreamXAtoZRepos.defaultStremioAddons,
-        ...StreamXAtoZRepos.adultStremioAddons,
-      }.toList();
-
-      _updateEngine(
-        'Stremio',
-        (c) => c.copyWith(
-          phase: EngineRunPhase.installing,
-          discovered: allAddons.length,
-          currentItem: 'Verifying Stremio add-ons...',
-        ),
-        banner: '4/4 Stremio: Installing Add-ons...',
-      );
-      try {
-        final stremioCtrl = ref.read(addonRepositoryProvider.notifier);
-        try {
-          await stremioCtrl.autoUpdate().timeout(const Duration(seconds: 12));
-        } catch (_) {}
-
-        String normAddonUrl(String u) => u
-            .trim()
-            .replaceFirst('stremio://', 'https://')
-            .replaceAll(RegExp(r'/+$'), '');
-
-        bool isAddonVerified(String url) {
-          final target = normAddonUrl(url);
-          return ref.read(addonRepositoryProvider).addons.any(
-                (a) =>
-                    normAddonUrl(a.manifestUrl) == target && a.manifest != null,
-              );
-        }
-
-        int sOk = 0;
-        int sFail = 0;
-        final pendingAddons = <String>[];
-        for (final aUrl in allAddons) {
-          final key = 'stremio:$aUrl';
-          if (isAddonVerified(aUrl)) {
-            verifiedSet.add(key);
-            failedSet.remove(key);
-            sOk++;
-          } else {
-            pendingAddons.add(aUrl);
+            toInstall.add(p);
           }
         }
+
         _updateEngine(
-          'Stremio',
+          'SkyStream',
           (c) => c.copyWith(
-            discovered: allAddons.length,
-            installed: sOk,
-            failed: sFail,
-            currentItem: pendingAddons.isEmpty
-                ? 'All Stremio add-ons verified'
-                : 'Installing ${pendingAddons.length} Stremio add-ons...',
+            discovered: allSky.length,
+            installed: okCount,
+            failed: failCount,
+            currentItem: 'Installing ${toInstall.length} SkyStream providers...',
           ),
         );
 
-        for (int i = 0; i < pendingAddons.length; i += 3) {
-          final batch = pendingAddons.skip(i).take(3).toList();
-          await Future.wait(batch.map((aUrl) async {
-            final key = 'stremio:$aUrl';
-            bool ok = false;
-            for (int attempt = 1; attempt <= 3 && !ok; attempt++) {
-              try {
-                await stremioCtrl
-                    .install(aUrl)
-                    .timeout(const Duration(seconds: 20));
-                ok = isAddonVerified(aUrl);
-              } catch (_) {
-                if (attempt == 1) {
-                  await Future.delayed(const Duration(milliseconds: 400));
-                }
-              }
-            }
-            if (ok) {
+        if (toInstall.isNotEmpty) {
+          try {
+            await skyCtrl
+                .installPlugins(toInstall.cast())
+                .timeout(const Duration(seconds: 6));
+          } catch (_) {}
+          final afterSt = ref.read(extensionsControllerProvider);
+          final afterPkgs =
+              afterSt.installedPlugins.map((e) => e.packageName).toSet();
+          okCount = 0;
+          failCount = 0;
+          for (final p in allSky) {
+            final key = 'sky:${p.packageName}';
+            if (afterPkgs.contains(p.packageName)) {
               verifiedSet.add(key);
               failedSet.remove(key);
-              sOk++;
+              okCount++;
             } else {
               failedSet.add(key);
-              sFail++;
+              failCount++;
             }
-          }));
-          _updateEngine(
-            'Stremio',
-            (c) => c.copyWith(
-              discovered: allAddons.length,
-              installed: sOk,
-              failed: sFail,
-              currentItem: Uri.tryParse(batch.last)?.host ?? batch.last,
-            ),
-          );
-          await Future.delayed(const Duration(milliseconds: 80));
+          }
         }
 
-        await saveProgress();
         _updateEngine(
-          'Stremio',
+          'SkyStream',
           (c) => c.copyWith(
-            phase: sFail == 0 ? EngineRunPhase.completed : EngineRunPhase.partial,
-            currentItem: sFail == 0
-                ? 'All $sOk Stremio add-ons verified'
-                : '$sFail add-on(s) unavailable or timed out',
+            phase: failCount == 0
+                ? EngineRunPhase.completed
+                : EngineRunPhase.partial,
+            discovered: allSky.length,
+            installed: okCount,
+            failed: failCount,
+            currentItem: failCount == 0
+                ? 'All SkyStream providers verified'
+                : '$failCount provider(s) failed',
           ),
         );
+        await saveProgress();
       } catch (_) {
         _updateEngine(
-          'Stremio',
+          'SkyStream',
           (c) => c.copyWith(
             phase: EngineRunPhase.partial,
-            currentItem: 'Stremio queue interrupted',
+            currentItem: 'SkyStream sync interrupted',
           ),
         );
       }
