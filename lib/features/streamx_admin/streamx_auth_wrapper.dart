@@ -354,7 +354,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
     }
     if (_unlocked && _setup) {
       return Scaffold(
-        backgroundColor: const Color(0xFF000000),
+        backgroundColor: const Color(0xFF070B14),
         body: SafeArea(
           child: Center(
             child: Padding(
@@ -383,7 +383,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
                     children: [
                       _logo(96),
                       const SizedBox(height: 18),
-                      const Text(
+                      Center(child: ClipRRect(borderRadius: BorderRadius.circular(20), child: Image.asset('assets/images/streamx_logo_gold_cyan.png', width: 82, height: 82, fit: BoxFit.cover))), const SizedBox(height: 10), const Text(
                         'STREAMX PRIME',
                         textAlign: TextAlign.center,
                         style: TextStyle(
@@ -395,7 +395,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
                       ),
                       const SizedBox(height: 10),
                       const Text(
-                        'A-to-Z 4-Engine Auto Setup (One-Time Only)',
+                        'SMART 4-ENGINE AUTO-SETUP (5–8 SEC)',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: Color(0xFFFFFF00),
@@ -439,7 +439,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
                       ),
                       const SizedBox(height: 16),
                       const Text(
-                        'Please wait (max 10 mins) — runs only once on first launch.',
+                        'Smart Setup (5–8 Seconds) • Mobile Data Optimized',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: Colors.white54,
@@ -556,7 +556,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
 
     // Pure Black & White Login / Registration + Rs. 150 Payment Screen
     return Scaffold(
-      backgroundColor: const Color(0xFF000000),
+      backgroundColor: const Color(0xFF070B14),
       body: SafeArea(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(20),
@@ -626,7 +626,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
                       Text('Locked Device ID: $_deviceId', style: const TextStyle(color: Colors.white60, fontSize: 12)),
                       const SizedBox(height: 12),
                       TextField(
-                        controller: _nameCtrl,
+                        controller: _nameCtrl, autocorrect: false, enableSuggestions: false,
                         style: const TextStyle(color: Colors.white),
                         decoration: const InputDecoration(
                           labelText: 'Username',
@@ -636,7 +636,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
                       ),
                       const SizedBox(height: 10),
                       TextField(
-                        controller: _emailCtrl,
+                        controller: _emailCtrl, autocorrect: false, enableSuggestions: false,
                         keyboardType: TextInputType.emailAddress,
                         style: const TextStyle(color: Colors.white),
                         decoration: const InputDecoration(
@@ -913,7 +913,7 @@ class _StreamXAdminDashboardScreenState extends State<StreamXAdminDashboardScree
       if (u['status'] == 'active') act++;
     }
     return Scaffold(
-      backgroundColor: const Color(0xFF000000),
+      backgroundColor: const Color(0xFF070B14),
       appBar: AppBar(
         backgroundColor: const Color(0xFF111111),
         title: const Text('Tariq Admin Panel', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold)),

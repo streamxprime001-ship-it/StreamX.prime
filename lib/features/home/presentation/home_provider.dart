@@ -93,7 +93,7 @@ class HomeData extends _$HomeData {
     final lower = p.name.toLowerCase();
     if (lower.contains('3xchina')) return false;
     final isAdult = isAdultText(p.name);
-    return show18 ? isAdult : !isAdult;
+    return show18 ? (isAdult || lower.contains('nuvio') || lower.contains('stremio')) : !isAdult;
   }).toList();
   List<SkyStreamProvider> ordered;
   if (show18) {
@@ -117,11 +117,15 @@ class HomeData extends _$HomeData {
       final animeOnly = filtered.where((p) => isAnimeName(p.name)).toList();
       ordered = [...nonAnime, ...animeOnly.take(2)];
       if (activeProvider == null && ordered.length > 1) {
-        ordered.sort((a, b) {
-          final aFirst = a.name.toLowerCase().contains('allmovieland') ? 0 : 1;
-          final bFirst = b.name.toLowerCase().contains('allmovieland') ? 0 : 1;
-          return aFirst.compareTo(bFirst);
-        });
+        int homeRank(String name) {
+          final n = name.toLowerCase();
+          if (n.contains('nuvio')) return 0;
+          if (n.contains('stremio') || n.contains('cinemeta') || n.contains('cyberflix') || n.contains('catalog')) return 1;
+          if (n.contains('hdhub') || n.contains('uhd') || n.contains('4khd') || n.contains('webstreamr')) return 2;
+          if (n.contains('allmovieland')) return 9;
+          return 4;
+        }
+        ordered.sort((a, b) => homeRank(a.name).compareTo(homeRank(b.name)));
       }
     }
     final cat = StreamXFirebaseService.instance.selectedHomeCategory;
@@ -149,7 +153,7 @@ class HomeData extends _$HomeData {
         } catch (_) {}
       }
       if (ordered.length > 1) {
-        final extra = ordered.skip(1).take(11).toList();
+        final extra = ordered.skip(1).take(5).toList();
         for (int i = 0; i < extra.length; i += 3) {
           if (!_isCurrent(token)) return;
           final slice = extra.skip(i).take(3).toList();

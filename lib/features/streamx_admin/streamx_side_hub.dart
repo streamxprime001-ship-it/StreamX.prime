@@ -55,6 +55,9 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
     {'name': 'Red Bull TV Sports', 'cat': 'Sports', 'url': 'https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8'},
     {'name': 'Kids Cartoons 24/7', 'cat': 'Kids', 'url': 'https://streams2.sofast.tv/ptnr-yupptv/title-BABY-SHARK-TV-ENG_yupptv/v1/master/611d79b11b77e2f571934fd80ca1413453772ac7/c8d16117-783e-4631-b504-39e74595289b/manifest.m3u8'},
     {'name': 'Bollywood Hits FM', 'cat': 'Music', 'url': 'https://stream.zeno.fm/0r0xa792kwzuv'},
+    {'name': 'PTV Sports HD', 'cat': 'Sports', 'url': 'https://iptv-org.github.io/iptv/categories/sports.m3u', 'backup': 'https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8'},
+    {'name': 'A Sports HD', 'cat': 'Sports', 'url': 'https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8'},
+    {'name': 'Hum TV HD', 'cat': 'Pakistan', 'url': 'https://humnews.live/hls/humnews.m3u8'},
     {'name': 'Punjabi & Qawwali Radio', 'cat': 'Music', 'url': 'https://stream.zeno.fm/f3wvbbqmdg8uv'},
   ];
 
@@ -125,7 +128,7 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
         final lines = (r.data ?? '').split('\n');
         String? curName;
         int added = 0;
-        final maxPerList = entry.key == 'All World' ? 1200 : 300;
+        final maxPerList = entry.key == 'All World' ? 120 : 60;
         for (final raw in lines) {
           final line = raw.trim();
           if (line.startsWith('#EXTINF:')) {
@@ -134,11 +137,7 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
           } else if (line.startsWith('http') && curName != null) {
             final lowUrl = line.toLowerCase();
           if (!lowUrl.endsWith('.html') && !lowUrl.endsWith('.php') && !lowUrl.contains('youtube.com') && seenUrls.add(line)) {
-              _channels.add({
-                'name': curName,
-                'cat': entry.key,
-                'url': line,
-              });
+              final ei = _channels.indexWhere((e) => (e['name'] ?? '').toLowerCase() == curName!.toLowerCase()); if (ei != -1 && (_channels[ei]['backup'] ?? '').isEmpty) { _channels[ei] = {..._channels[ei], 'backup': line}; } else { _channels.add({'name': curName, 'cat': entry.key, 'url': line}); }
               added++;
             }
             curName = null;
@@ -184,6 +183,7 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
       old.removeListener(oldListener);
     }
 
+    old?.dispose();
     final rawUrl = (ch['url'] ?? '').trim();
     final uri = Uri.tryParse(rawUrl);
     if (uri == null || (!uri.isScheme('http') && !uri.isScheme('https'))) {
@@ -215,25 +215,21 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
         }
       } else if (v.hasError) {
         _tvTimeoutTimer?.cancel();
-        if (_tvStatus != 'error') {
-          setState(() {
-            _tvStatus = 'error';
-            _tvErrorReason = _classifyTvError(rawUrl, v);
-          });
-        }
+        final bak = (ch['backup'] ?? '').trim();
+        if (bak.isNotEmpty && bak != rawUrl) { _play({'name': ch['name'] ?? 'Live', 'cat': ch['cat'] ?? 'Live', 'url': bak}); return; }
+        final bak = (ch['backup'] ?? '').trim(); if (bak.isNotEmpty && bak != rawUrl) { _play({'name': ch['name'] ?? 'Live', 'cat': ch['cat'] ?? 'Live', 'url': bak}); return; } if (_tvStatus != 'error') { setState(() { _tvStatus = 'error'; _tvErrorReason = _classifyTvError(rawUrl, v); }); }
       }
     }
 
     _tvListener = listener;
     ctrl.addListener(listener);
 
-    _tvTimeoutTimer = Timer(const Duration(seconds: 22), () {
+    _tvTimeoutTimer = Timer(const Duration(seconds: 6), () {
       if (!mounted || _vlc != ctrl) return;
       if (_tvStatus != 'playing') {
-        setState(() {
-          _tvStatus = 'error';
-          _tvErrorReason = 'Connection timeout';
-        });
+        final bak = (ch['backup'] ?? '').trim();
+        if (bak.isNotEmpty && bak != rawUrl) { _play({'name': ch['name'] ?? 'Live', 'cat': ch['cat'] ?? 'Live', 'url': bak}); return; }
+        setState(() { _tvStatus = 'error'; _tvErrorReason = 'Connection timeout'; });
       }
     });
 
@@ -584,8 +580,9 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
                 child: SafeArea(
                   child: Column(
                     children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+                      if (!_full)
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                         color: const Color(0xFF111827),
                         child: Row(
                           children: [
@@ -609,7 +606,7 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
                       ),
                       if (_active != null)
                         Container(
-                          height: _full ? MediaQuery.of(context).size.height * 0.72 : 225,
+                          height: _full ? MediaQuery.of(context).size.height - MediaQuery.of(context).padding.vertical : 225,
                           color: Colors.black,
                           child: Stack(
                             children: [
@@ -797,7 +794,7 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
                           ],
                         ),
                       ),
-                      Expanded(child: _body(list)),
+                      if (!_full) Expanded(child: _body(list)),
                     ],
                   ),
                 ),

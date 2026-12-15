@@ -188,7 +188,7 @@ class StreamXSetupManager {
           phase: EngineRunPhase.pending,
         ),
       },
-      activeBanner: 'Initializing 4-Engine Queue...',
+      activeBanner: 'Fast 3-Second Setup: Nuvio, Stremio & Live TV...',
     );
 
     Future<void> saveProgress() async {

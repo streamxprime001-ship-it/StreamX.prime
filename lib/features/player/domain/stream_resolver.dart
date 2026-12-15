@@ -416,12 +416,12 @@ Future<ResolvedPlayback> resolvePlayback({
         label.contains('katmovie') || label.contains('nuvio') || label.contains('multimovies') ||
         label.contains('mkvcinemas') || label.contains('skymovies') || label.contains('dotmovies') ||
         label.contains('desiremovies') || label.contains('netmirror')) {
-      pts += 160;
+      pts += 480;
     }
       if (label.contains('4khdhub') || label.contains('hdhub') || label.contains('9kmovies') ||
           label.contains('vega') || label.contains('moviesdrive') || label.contains('hind') ||
           label.contains('likdev')) {
-        pts += 90;
+        pts += 420;
       }
       if (label.contains('2160p') || label.contains('4k')) {
         pts += 30;
@@ -544,10 +544,10 @@ Future<ResolvedPlayback> resolvePlayback({
         ..sort((a, b) => provRank(a).compareTo(provRank(b)));
 
       if (cleanQuery.length >= 2 && candidates.isNotEmpty) {
-        for (final p in candidates.take(isAdultItem ? 12 : 12)) {
+        for (final p in candidates.take(isAdultItem ? 8 : 6)) {
           tasks.add(() async {
             try {
-              final results = await p.search(cleanQuery).timeout(const Duration(seconds: 5));
+              final results = await p.search(cleanQuery).timeout(const Duration(seconds: 3));
               if (results.isEmpty) return;
               MultimediaItem? match;
               for (final r in results) {
@@ -557,7 +557,7 @@ Future<ResolvedPlayback> resolvePlayback({
                 }
               }
               if (match == null) return;
-              var streams = await p.loadStreams(match.url).timeout(const Duration(seconds: 6));
+              var streams = await p.loadStreams(match.url).timeout(const Duration(seconds: 4));
               if (streams.isEmpty || wantSeries) {
                 final det = await p.getDetails(match.url).timeout(const Duration(seconds: 5));
                 if (det.episodes != null && det.episodes!.isNotEmpty) {
