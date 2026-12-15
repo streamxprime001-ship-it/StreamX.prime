@@ -215,8 +215,7 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
         }
       } else if (v.hasError) {
         _tvTimeoutTimer?.cancel();
-        if (bak.isNotEmpty && bak != rawUrl) { _play({'name': ch['name'] ?? 'Live', 'cat': ch['cat'] ?? 'Live', 'url': bak}); return; }
-        final bak = (ch['backup'] ?? '').trim(); if (bak.isNotEmpty && bak != rawUrl) { _play({'name': ch['name'] ?? 'Live', 'cat': ch['cat'] ?? 'Live', 'url': bak}); return; } if (_tvStatus != 'error') { setState(() { _tvStatus = 'error'; _tvErrorReason = _classifyTvError(rawUrl, v); }); }
+                final bak = (ch['backup'] ?? '').trim(); if (bak.isNotEmpty && bak != rawUrl) { _play({'name': ch['name'] ?? 'Live', 'cat': ch['cat'] ?? 'Live', 'url': bak}); return; } if (_tvStatus != 'error') { setState(() { _tvStatus = 'error'; _tvErrorReason = _classifyTvError(rawUrl, v); }); }
       }
     }
 
@@ -226,7 +225,7 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
     _tvTimeoutTimer = Timer(const Duration(seconds: 6), () {
       if (!mounted || _vlc != ctrl) return;
       if (_tvStatus != 'playing') {
-        if (bak.isNotEmpty && bak != rawUrl) { _play({'name': ch['name'] ?? 'Live', 'cat': ch['cat'] ?? 'Live', 'url': bak}); return; }
+        final bak = (ch['backup'] ?? '').trim(); if (bak.isNotEmpty && bak != rawUrl) { _play({'name': ch['name'] ?? 'Live', 'cat': ch['cat'] ?? 'Live', 'url': bak}); return; }
         setState(() { _tvStatus = 'error'; _tvErrorReason = 'Connection timeout'; });
       }
     });
