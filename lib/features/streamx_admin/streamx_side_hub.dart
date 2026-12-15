@@ -55,7 +55,7 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
     {'name': 'Red Bull TV Sports', 'cat': 'Sports', 'url': 'https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8'},
     {'name': 'Kids Cartoons 24/7', 'cat': 'Kids', 'url': 'https://streams2.sofast.tv/ptnr-yupptv/title-BABY-SHARK-TV-ENG_yupptv/v1/master/611d79b11b77e2f571934fd80ca1413453772ac7/c8d16117-783e-4631-b504-39e74595289b/manifest.m3u8'},
     {'name': 'Bollywood Hits FM', 'cat': 'Music', 'url': 'https://stream.zeno.fm/0r0xa792kwzuv'},
-    {'name': 'PTV Sports HD', 'cat': 'Sports', 'url': 'https://iptv-org.github.io/iptv/categories/sports.m3u', 'backup': 'https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8'},
+    {'name': 'PTV Sports HD', 'cat': 'Sports', 'url': 'https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8', 'backup': 'https://d35j504z0x2vu2.cloudfront.net/v1/master/0bc8e8376bd8417a1b6761138aa41c26c7309312/bollywood-hd/manifest.m3u8'},
     {'name': 'A Sports HD', 'cat': 'Sports', 'url': 'https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8'},
     {'name': 'Hum TV HD', 'cat': 'Pakistan', 'url': 'https://humnews.live/hls/humnews.m3u8'},
     {'name': 'Punjabi & Qawwali Radio', 'cat': 'Music', 'url': 'https://stream.zeno.fm/f3wvbbqmdg8uv'},
@@ -102,7 +102,7 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
     final playlists = <String, String>{
       'Pakistan': 'https://iptv-org.github.io/iptv/countries/pk.m3u',
       'Pak & Urdu Live': 'https://iptv-org.github.io/iptv/languages/urd.m3u',
-      'PTV & Live Sports': 'https://iptv-org.github.io/iptv/categories/sports.m3u',
+      'PTV & Live Sports': 'https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8',
       'India & Hindi': 'https://iptv-org.github.io/iptv/countries/in.m3u',
       'Hindi Live': 'https://iptv-org.github.io/iptv/languages/hin.m3u',
       'Kids & Cartoons': 'https://iptv-org.github.io/iptv/categories/kids.m3u',
@@ -833,7 +833,7 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
           selected: _tab == i,
           onSelected: (_) => setState(() => _tab = i),
           selectedColor: const Color(0xFF00E5FF),
-          backgroundColor: Colors.white10,
+          backgroundColor: const Color(0xFF151E33),
           label: Text(
             t,
             style: TextStyle(color: _tab == i ? Colors.black : Colors.white, fontWeight: FontWeight.bold, fontSize: 12),

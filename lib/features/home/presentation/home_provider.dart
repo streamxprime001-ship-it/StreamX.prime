@@ -11,6 +11,8 @@ import '../../../../core/extensions/base_provider.dart';
 import '../../../../core/network/clearance/clearance.dart';
 import '../../../../core/network/clearance/site_checks.dart';
 
+import '../../../core/services/tmdb_service.dart';
+import '../../../core/network/dio_client_provider.dart';
 import './home_state.dart';
 
 part 'home_provider.g.dart';
@@ -72,7 +74,7 @@ class HomeData extends _$HomeData {
           rawList.add(p);
         }
       }
-      final show18 = StreamXFirebaseService.instance.show18PlusOnHome || !StreamXFirebaseService.instance.familyModeOn;
+      final show18 = StreamXFirebaseService.instance.show18PlusOnHome;
     bool isAdultText(String raw) {
       final t = raw.toLowerCase();
       const bad = [
@@ -140,6 +142,45 @@ class HomeData extends _$HomeData {
         return true;
       }
       final merged = <String, List<MultimediaItem>>{};
+      final tmdb = TmdbService(ref.read(dioClientProvider));
+      if (show18) {
+        final vipRes = await Future.wait([
+          tmdb.multiSearch(query: 'indian romance', language: 'en-US').catchError((_) => <MultimediaItem>[]),
+          tmdb.multiSearch(query: 'pakistani drama', language: 'en-US').catchError((_) => <MultimediaItem>[]),
+          tmdb.multiSearch(query: 'desi viral', language: 'en-US').catchError((_) => <MultimediaItem>[]),
+          tmdb.multiSearch(query: 'uncensored', language: 'en-US').catchError((_) => <MultimediaItem>[]),
+          tmdb.getPopularMovies(language: 'en-US').catchError((_) => <MultimediaItem>[]),
+        ]);
+        final vipTitles = ['18+ VIP • Indian & Desi Hot Series', '18+ VIP • Pakistani & Urdu Mature', '18+ VIP • Viral & Bold Videos', '18+ VIP • Uncensored Specials', '18+ VIP • Popular Tonight'];
+        for (int i = 0; i < vipRes.length; i++) {
+          if (vipRes[i].isNotEmpty) merged[vipTitles[i]] = vipRes[i];
+        }
+        if (merged.isNotEmpty) state = HomeSuccess(Map<String, List<MultimediaItem>>.from(merged));
+      } else if (activeProvider == null) {
+        final fastRes = await Future.wait([
+          tmdb.getTrending(language: 'en-US').catchError((_) => <MultimediaItem>[]),
+          tmdb.getPopularMovies(language: 'en-US').catchError((_) => <MultimediaItem>[]),
+          tmdb.getTopRated(language: 'en-US').catchError((_) => <MultimediaItem>[]),
+          tmdb.getPopularTV(language: 'en-US').catchError((_) => <MultimediaItem>[]),
+          tmdb.getTrendingTV(language: 'en-US').catchError((_) => <MultimediaItem>[]),
+          tmdb.getNowPlayingMovies(language: 'en-US').catchError((_) => <MultimediaItem>[]),
+        ]);
+        final rows = [
+          MapEntry('Trending Now', fastRes[0]),
+          MapEntry('Popular Movies', fastRes[1]),
+          MapEntry('Top Rated Movies', fastRes[2]),
+          MapEntry('Popular TV & Dramas', fastRes[3]),
+          MapEntry('Trending Series', fastRes[4]),
+          MapEntry('Now Playing', fastRes[5]),
+        ];
+        for (final r in rows) {
+          if (r.value.isNotEmpty && matchesCat(r.key, r.value)) merged[r.key] = r.value;
+        }
+        if (merged.isNotEmpty) {
+          state = HomeSuccess(Map<String, List<MultimediaItem>>.from(merged));
+          return;
+        }
+      }
       if (ordered.isNotEmpty) {
         try {
           final firstItems = await ordered.first.getHome().timeout(const Duration(seconds: 6));

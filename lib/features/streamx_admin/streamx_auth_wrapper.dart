@@ -86,11 +86,21 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
 
   Future<void> _checkForAppUpdate() async {
     try {
+      bool isNewerVer(String remote, String local) {
+        List<int> parse(String v) => v.replaceAll(RegExp(r'^[^0-9]+'), '').split('+')[0].split('.').map((e) => int.tryParse(e.trim()) ?? 0).toList();
+        final r = parse(remote), l = parse(local);
+        for (int i = 0; i < (r.length > l.length ? r.length : l.length); i++) {
+          final rv = i < r.length ? r[i] : 0, lv = i < l.length ? l[i] : 0;
+          if (rv > lv) return true;
+          if (rv < lv) return false;
+        }
+        return false;
+      }
       final info = await PackageInfo.fromPlatform();
       _currentVersion = info.version;
       final latest = StreamXFirebaseService.instance.latestAppVersion;
       final url = StreamXFirebaseService.instance.updateApkUrl;
-      if (latest.isNotEmpty && url.startsWith('http') && latest != _currentVersion) {
+      if (latest.isNotEmpty && url.startsWith('http') && isNewerVer(latest, _currentVersion)) {
         if (mounted) setState(() => _updateAvailable = true);
       }
     } catch (_) {}
@@ -230,7 +240,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
             force: force,
             retryFailedOnly: retryFailedOnly,
           )
-          .timeout(const Duration(minutes: 10));
+          .timeout(const Duration(seconds: 5));
     } catch (_) {}
     await StreamXSetupManager.instance.markSkippedOrAccepted();
     if (mounted) {
@@ -371,7 +381,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
                       stepIdx = i + 1;
                       if (m.discovered > 0) {
                         statusLine =
-                            '$stepIdx/4 Discovered ${m.discovered} ${order[i]} & 18+ plugins (${m.installed} saved)...';
+                            'First Time Loading...';
                       } else if (m.currentItem.isNotEmpty) {
                         statusLine = '$stepIdx/4 ${m.currentItem}';
                       }
@@ -381,8 +391,6 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
                   return Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      _logo(96),
-                      const SizedBox(height: 18),
                       Center(child: ClipRRect(borderRadius: BorderRadius.circular(20), child: Image.asset('assets/images/streamx_logo_gold_cyan.png', width: 82, height: 82, fit: BoxFit.cover))), const SizedBox(height: 10), const Text(
                         'STREAMX PRIME',
                         textAlign: TextAlign.center,
@@ -395,7 +403,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
                       ),
                       const SizedBox(height: 10),
                       const Text(
-                        'SMART 4-ENGINE AUTO-SETUP (5–8 SEC)',
+                        'First Time Loading...',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: Color(0xFFFFFF00),
@@ -405,7 +413,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
                       ),
                       const SizedBox(height: 10),
                       const Text(
-                        'SkyStream • CloudStream • Nuvio • Stremio plugins are being saved permanently (Zero Reset).',
+                        'Setting up your movies, series & live TV...',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: Colors.white70,
@@ -439,7 +447,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
                       ),
                       const SizedBox(height: 16),
                       const Text(
-                        'Smart Setup (5–8 Seconds) • Mobile Data Optimized',
+                        'Please wait a few seconds...',
                         textAlign: TextAlign.center,
                         style: TextStyle(
                           color: Colors.white54,
@@ -461,7 +469,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
         children: [
           widget.child,
           // In-App Live Update Banner (Appears when Tariq pushes a new version)
-          if (_updateAvailable)
+          if (_updateAvailable && MediaQuery.of(context).orientation == Orientation.portrait)
             Positioned(
               top: MediaQuery.of(context).padding.top + 8,
               left: 12,
@@ -527,7 +535,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
               ),
             ),
           // Floating TARIQ ADMIN Button (Only visible to Tariq)
-          if (StreamXFirebaseService.instance.isAdmin)
+          if (StreamXFirebaseService.instance.isAdmin && MediaQuery.of(context).orientation == Orientation.portrait)
             Positioned(
               left: 12,
               bottom: 76,
@@ -563,7 +571,7 @@ class _StreamXAuthWrapperState extends ConsumerState<StreamXAuthWrapper> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Center(child: _logo(92)),
+              Center(child: ClipRRect(borderRadius: BorderRadius.circular(20), child: Image.asset('assets/images/streamx_logo_gold_cyan.png', width: 88, height: 88, fit: BoxFit.cover))),
               const SizedBox(height: 12),
               const Text(
                 'STREAMX PRIME',
