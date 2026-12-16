@@ -16,9 +16,10 @@ import '../../../core/network/dio_client_provider.dart';
 import '../../../core/addons/data/addon_repository.dart';
 import '../../addons/presentation/addon_providers.dart';
 import '../../../core/cloudstream/cloudstream_provider.dart';
-import '../../../core/addons/addon_catalog.dart';
-import '../../../core/addons/addon_manifest.dart';
-import '../../../core/addons/addon_repository.dart';
+import '../../../core/addons/models/addon_manifest.dart';
+import '../../../core/router/app_router.dart';
+import '../../addons/presentation/addon_catalog_screen.dart';
+import '../../addons/presentation/addons_screen.dart';
 import './home_state.dart';
 
 part 'home_provider.g.dart';
