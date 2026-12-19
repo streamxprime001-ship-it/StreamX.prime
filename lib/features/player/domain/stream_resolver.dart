@@ -409,8 +409,8 @@ Future<ResolvedPlayback> resolvePlayback({
     } else {
       pts += 500;
     }
-    if (label.contains('hindi') || label.contains('hin') || label.contains('urdu') || label.contains('dual') || label.contains('multi')) {
-      pts += 350;
+    if (RegExp(r'\b(hindi|hin|urdu|dual|multi|dubbed)\b').hasMatch(label)) {
+      pts += 600;
     }
     if (label.contains('bolly') || label.contains('moviesmod') || label.contains('uhdmovies') ||
         label.contains('katmovie') || label.contains('nuvio') || label.contains('multimovies') ||
@@ -432,7 +432,17 @@ Future<ResolvedPlayback> resolvePlayback({
       } else if (label.contains('480p')) {
         pts += 10;
       }
-      return pts;
+      final _szMatch = RegExp(r'\b(\d+(?:\.\d+)?)\s*(gb|gib|mb|mib)\b').firstMatch(label);
+    if (_szMatch != null) {
+      final _v = double.tryParse(_szMatch.group(1)!) ?? 0;
+      final _u = _szMatch.group(2)!;
+      final _gb = (_u == 'mb' || _u == 'mib') ? (_v / 1024.0) : _v;
+      if (_gb >= 0.15 && _gb <= 3.2) pts += 220;
+      else if (_gb > 3.2 && _gb <= 8.0) pts += 40;
+      else if (_gb > 12.0 && _gb <= 25.0) pts -= 200;
+      else if (_gb > 25.0) pts -= 550;
+    }
+    return pts;
     }
 
     var effectiveVideoUrl = videoUrl;
@@ -478,13 +488,24 @@ Future<ResolvedPlayback> resolvePlayback({
 
       final tasks = <Future<void>>[];
 
+      var _sxRaceDone = false;
+      final _sxFastDone = Completer<void>();
+      Timer? _sxGraceTimer;
       // Engine 1: Primary provider (skip broken AllMovieLand)
       if (addon != null) {
         tasks.add(() async {
           try {
             final res = await _addonStreams(read, addon, item, effectiveVideoUrl)
                 .timeout(const Duration(seconds: 4));
-            pool.addAll(res.where((s) => !isJunkOrTrailer(s)));
+            {
+          final _vf = res.where((s) => !isJunkOrTrailer(s)).toList();
+          if (!_sxRaceDone && _vf.isNotEmpty) {
+            pool.addAll(_vf);
+            _sxGraceTimer ??= Timer(const Duration(milliseconds: 1500), () {
+              if (!_sxFastDone.isCompleted) _sxFastDone.complete();
+            });
+          }
+        }
           } catch (_) {}
         }());
       } else if (provider != null && effectiveVideoUrl.isNotEmpty && !provider.name.toLowerCase().contains('allmovieland') && !provider.name.toLowerCase().contains('3xchina')) {
@@ -502,7 +523,15 @@ Future<ResolvedPlayback> resolvePlayback({
                 res = await provider.loadStreams(epItem.url).timeout(const Duration(seconds: 4));
               }
             }
-            pool.addAll(res.where((s) => !isJunkOrTrailer(s)));
+            {
+          final _vf = res.where((s) => !isJunkOrTrailer(s)).toList();
+          if (!_sxRaceDone && _vf.isNotEmpty) {
+            pool.addAll(_vf);
+            _sxGraceTimer ??= Timer(const Duration(milliseconds: 1500), () {
+              if (!_sxFastDone.isCompleted) _sxFastDone.complete();
+            });
+          }
+        }
           } catch (_) {}
         }());
       }
@@ -517,7 +546,15 @@ Future<ResolvedPlayback> resolvePlayback({
             try {
               final res = await _addonStreams(read, stAddon, item, effectiveVideoUrl)
                   .timeout(const Duration(seconds: 4));
-              pool.addAll(res.where((s) => !isJunkOrTrailer(s)));
+              {
+          final _vf = res.where((s) => !isJunkOrTrailer(s)).toList();
+          if (!_sxRaceDone && _vf.isNotEmpty) {
+            pool.addAll(_vf);
+            _sxGraceTimer ??= Timer(const Duration(milliseconds: 1500), () {
+              if (!_sxFastDone.isCompleted) _sxFastDone.complete();
+            });
+          }
+        }
             } catch (_) {}
           }());
         }
@@ -559,22 +596,36 @@ Future<ResolvedPlayback> resolvePlayback({
               if (match == null) return;
               var streams = await p.loadStreams(match.url).timeout(const Duration(seconds: 4));
               if (streams.isEmpty || wantSeries) {
-                final det = await p.getDetails(match.url).timeout(const Duration(seconds: 5));
+                final det = await p.getDetails(match.url).timeout(const Duration(seconds: 3));
                 if (det.episodes != null && det.episodes!.isNotEmpty) {
                   final epItem = det.episodes!.firstWhereOrNull(
                         (e) => e.episode == targetEp && (targetSeason == null || e.season == targetSeason),
                       ) ??
                       det.episodes!.first;
-                  streams = await p.loadStreams(epItem.url).timeout(const Duration(seconds: 4));
+                  streams = await p.loadStreams(epItem.url).timeout(const Duration(seconds: 3));
                 }
               }
-              pool.addAll(streams.where((s) => !isJunkOrTrailer(s)));
+              final _validFound = streams.where((s) => !isJunkOrTrailer(s)).toList();
+            if (!_sxRaceDone && _validFound.isNotEmpty) {
+              pool.addAll(_validFound);
+              _sxGraceTimer ??= Timer(const Duration(milliseconds: 1500), () {
+                if (!_sxFastDone.isCompleted) _sxFastDone.complete();
+              });
+            }
             } catch (_) {}
           }());
         }
       }
 
-      await Future.wait(tasks);
+      if (tasks.isNotEmpty) {
+      await Future.any<void>([
+        Future.wait(tasks).then<void>((_) {}, onError: (_) {}),
+        _sxFastDone.future,
+        Future<void>.delayed(const Duration(seconds: 6)),
+      ]);
+    }
+    _sxRaceDone = true;
+    _sxGraceTimer?.cancel();
     }
 
     final seenUrls = <String>{};

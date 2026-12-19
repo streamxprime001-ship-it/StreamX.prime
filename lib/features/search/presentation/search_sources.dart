@@ -44,11 +44,12 @@ List<SkyStreamProvider> searchSources({
         StremioSearcher(addon, client),
   ];
   return [
+    if (nuvioActive) NuvioSearcher(tmdb),
     ...stremio,
     if (stremio.isEmpty &&
         AddonStreamService.streamProvidersOf(addons).isNotEmpty)
       StremioSearcher(BuiltInAddons.cinemeta, client),
-    if (nuvioActive) NuvioSearcher(tmdb),
+    
   ];
 }
 

@@ -1,3 +1,5 @@
+import 'package:url_launcher/url_launcher.dart';
+import 'package:challenge_browser/challenge_browser.dart';
 import '../../streamx_admin/streamx_firebase_service.dart';
 import 'package:flutter/services.dart';
 import '../../../core/cloudstream/cloudstream_provider.dart';
@@ -36,9 +38,9 @@ import 'delegates/home_search_delegate.dart';
 import '../../../shared/widgets/cards_wrapper.dart';
 import '../../../shared/widgets/custom_widgets.dart';
 import '../../../shared/widgets/shimmer_placeholder.dart';
-import '../../../../core/utils/layout_constants.dart';
-import '../../../../core/utils/responsive_breakpoints.dart';
-import '../../../../core/providers/device_info_provider.dart';
+import '../../../core/utils/layout_constants.dart';
+import '../../../core/utils/responsive_breakpoints.dart';
+import '../../../core/providers/device_info_provider.dart';
 
 import 'dart:async';
 
@@ -279,7 +281,17 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
           ),
         ],
       ),
-      body: _buildBody(
+      body: StreamXFirebaseService.instance.show18PlusOnHome
+          ? _StreamXAdultWebPane(
+              url: StreamXFirebaseService.instance.adultWebUrl,
+              topPad: kToolbarHeight,
+              onExit: () async {
+                await StreamXFirebaseService.instance.unlock18PlusOnHome(false);
+                ref.invalidate(homeDataProvider);
+                if (mounted) setState(() {});
+              },
+            )
+          : _buildBody(
         context,
         homeDataAsync,
         history,
@@ -417,7 +429,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     onControllerReady: (c) =>
                         setState(() => _carouselController = c),
                     onTap: (item) {
-                      DetailsRoute($extra: DetailsRouteExtra(item: item, autoPlay: true))
+                      DetailsRoute($extra: DetailsRouteExtra(item: item, autoPlay: false))
                           .push<void>(context);
                     },
                   ),
@@ -431,7 +443,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                     onControllerReady: (c) =>
                         setState(() => _carouselController = c),
                     onTap: (item) {
-                      DetailsRoute($extra: DetailsRouteExtra(item: item, autoPlay: true))
+                      DetailsRoute($extra: DetailsRouteExtra(item: item, autoPlay: false))
                           .push<void>(context);
                     },
                   ),
@@ -480,7 +492,7 @@ class _HomeScreenState extends ConsumerState<HomeScreen>
                       category: ViewAllCategory.providerContent,
                       showViewAll: true,
                       onTap: (item) {
-                        DetailsRoute($extra: DetailsRouteExtra(item: item, autoPlay: true))
+                        DetailsRoute($extra: DetailsRouteExtra(item: item, autoPlay: false))
                             .push<void>(context);
                       },
                       heroTagPrefix: 'home',
@@ -1171,6 +1183,142 @@ class _ProviderSelectorDialogState extends State<_ProviderSelectorDialog> {
           child: Text(l10n.close),
         ),
       ],
+    );
+  }
+}
+
+
+class _StreamXAdultWebPane extends StatefulWidget {
+  const _StreamXAdultWebPane({required this.url, required this.onExit, this.topPad = 0});
+  final String url;
+  final double topPad;
+  final VoidCallback onExit;
+  @override
+  State<_StreamXAdultWebPane> createState() => _StreamXAdultWebPaneState();
+}
+
+class _StreamXAdultWebPaneState extends State<_StreamXAdultWebPane> {
+  ChallengeBrowser? _browser;
+  bool _loading = true;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _open(widget.url);
+  }
+
+  @override
+  void didUpdateWidget(covariant _StreamXAdultWebPane oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.url != widget.url) _open(widget.url);
+  }
+
+  Future<void> _open(String url) async {
+    if (mounted) setState(() { _loading = true; _error = null; });
+    try {
+      var b = _browser;
+      if (b == null) {
+        b = await ChallengeBrowser.create();
+        if (!mounted) {
+          await b.dispose();
+          return;
+        }
+        _browser = b;
+      }
+      await b.load(url);
+      if (!mounted) return;
+      setState(() => _loading = false);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() {
+        _loading = false;
+        _error = 'WebView could not load. Tap Retry or open in browser.';
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    final b = _browser;
+    _browser = null;
+    if (b != null) {
+      b.deleteCookies(widget.url)
+          .then<void>((_) {}, onError: (Object _) {})
+          .whenComplete(() {
+        b.dispose().then<void>((_) {}, onError: (Object _) {});
+      });
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final b = _browser;
+    return ColoredBox(
+      color: const Color(0xFF0B0B10),
+      child: SafeArea(
+        child: Padding(
+          padding: EdgeInsets.only(top: widget.topPad),
+          child: Column(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                color: const Color(0xFF1A1014),
+                child: Row(
+                  children: [
+                    const Icon(Icons.eighteen_up_rating_rounded, color: Colors.redAccent, size: 22),
+                    const SizedBox(width: 6),
+                    const Expanded(
+                      child: Text('18+ VIP Web', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold, fontSize: 13), overflow: TextOverflow.ellipsis),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: 'Home',
+                      onPressed: () => _open(widget.url),
+                      icon: const Icon(Icons.home, color: Colors.white70, size: 20),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: 'Browser',
+                      onPressed: () => launchUrl(Uri.parse(widget.url), mode: LaunchMode.externalApplication),
+                      icon: const Icon(Icons.open_in_browser, color: Colors.white70, size: 20),
+                    ),
+                    TextButton(
+                      onPressed: widget.onExit,
+                      child: const Text('Exit 18+', style: TextStyle(color: Colors.amberAccent, fontWeight: FontWeight.bold)),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: _error != null
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(20),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(_error!, textAlign: TextAlign.center, style: const TextStyle(color: Colors.white70)),
+                              const SizedBox(height: 12),
+                              ElevatedButton(onPressed: () => _open(widget.url), child: const Text('Retry')),
+                            ],
+                          ),
+                        ),
+                      )
+                    : b == null
+                        ? const Center(child: CircularProgressIndicator())
+                        : Stack(
+                            children: [
+                              Positioned.fill(child: ChallengeBrowserView(browser: b)),
+                              if (_loading) const Center(child: CircularProgressIndicator()),
+                            ],
+                          ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

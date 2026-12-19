@@ -1,15 +1,15 @@
 import '../../streamx_admin/streamx_firebase_service.dart';
-import '../../../../core/domain/entity/multimedia_item.dart';
+import '../../../core/domain/entity/multimedia_item.dart';
 import 'dart:async';
 import 'dart:io';
 
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 
-import '../../../../core/extensions/extension_manager.dart';
-import '../../../../core/storage/storage_service.dart';
-import '../../../../core/extensions/base_provider.dart';
-import '../../../../core/network/clearance/clearance.dart';
-import '../../../../core/network/clearance/site_checks.dart';
+import '../../../core/extensions/extension_manager.dart';
+import '../../../core/storage/storage_service.dart';
+import '../../../core/extensions/base_provider.dart';
+import '../../../core/network/clearance/clearance.dart';
+import '../../../core/network/clearance/site_checks.dart';
 
 import '../../../core/services/tmdb_service.dart';
 import '../../../core/network/dio_client_provider.dart';
@@ -65,6 +65,11 @@ class HomeData extends _$HomeData {
   Future<void> fetch() async {
     final token = ++_fetchToken;
     fetchStartedAt = _now();
+    // _sxStop18Bg
+    if (StreamXFirebaseService.instance.show18PlusOnHome) {
+      state = HomeSuccess(<String, List<MultimediaItem>>{});
+      return;
+    }
     state = const HomeLoading();
 
     final activeProvider = ref.read(activeProviderProvider);

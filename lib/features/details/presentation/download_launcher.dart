@@ -74,7 +74,7 @@ class DownloadLauncher {
       try {
         final primaryStreams = await provider
             .loadStreams(resolveUrl)
-            .timeout(const Duration(seconds: 6));
+            .timeout(const Duration(seconds: 3));
         rawStreams.addAll(primaryStreams);
       } catch (_) {}
 
@@ -92,11 +92,11 @@ class DownloadLauncher {
       try {
         final det = await provider
             .getDetails(resolveUrl)
-            .timeout(const Duration(seconds: 6));
+            .timeout(const Duration(seconds: 3));
         if (det.episodes != null && det.episodes!.isNotEmpty) {
           final epStreams = await provider
               .loadStreams(det.episodes!.first.url)
-              .timeout(const Duration(seconds: 6));
+              .timeout(const Duration(seconds: 3));
           rawStreams.addAll(epStreams);
         }
       } catch (_) {}
@@ -144,34 +144,44 @@ class DownloadLauncher {
           try {
             final results = await p
                 .search(strippedTitle)
-                .timeout(const Duration(seconds: 6));
+                .timeout(const Duration(seconds: 3));
             if (results.isEmpty) return;
             MultimediaItem? match;
-            for (final r in results) {
-              final rt = r.title
-                  .replaceAll(RegExp(r'\[[^\]]*\]'), ' ')
-                  .replaceAll(RegExp(r'\s+'), ' ')
-                  .trim()
-                  .toLowerCase();
-              if (rt == cleanTitle ||
-                  rt.contains(cleanTitle) ||
-                  (rt.length >= 4 && cleanTitle.contains(rt))) {
-                match = r;
-                break;
-              }
-            }
+                MultimediaItem? fallbackMatch;
+                final _normTarg = cleanTitle.replaceAll(RegExp(r'[^a-z0-9\s]'), ' ').replaceAll(RegExp(r'\s+'), ' ').trim();
+                final _tWords = _normTarg.split(' ').where((w) => w.length >= 2).toList();
+                final _wantYr = (item.year != null && item.year! > 1900) ? item.year : null;
+                for (final r in results) {
+                  if (_wantYr != null && r.year != null && r.year! > 1900 && r.year != _wantYr) continue;
+                  final rt = r.title
+                      .replaceAll(RegExp(r'\[[^\]]*\]'), ' ')
+                      .replaceAll(RegExp(r'[^a-z0-9\s]', caseSensitive: false), ' ')
+                      .replaceAll(RegExp(r'\s+'), ' ')
+                      .trim()
+                      .toLowerCase();
+                  if (rt.isEmpty) continue;
+                  if (rt == _normTarg) {
+                    match = r;
+                    break;
+                  }
+                  if (fallbackMatch == null && _tWords.isNotEmpty) {
+                    final _rSet = rt.split(' ').toSet();
+                    if (_tWords.every(_rSet.contains)) fallbackMatch = r;
+                  }
+                }
+                match ??= fallbackMatch;
             if (match == null) return;
             var found = await p
                 .loadStreams(match.url)
-                .timeout(const Duration(seconds: 6));
+                .timeout(const Duration(seconds: 3));
             if (found.isEmpty) {
               final det = await p
                   .getDetails(match.url)
-                  .timeout(const Duration(seconds: 6));
+                  .timeout(const Duration(seconds: 3));
               if (det.episodes != null && det.episodes!.isNotEmpty) {
                 found = await p
                     .loadStreams(det.episodes!.first.url)
-                    .timeout(const Duration(seconds: 6));
+                    .timeout(const Duration(seconds: 3));
               }
             }
             if (found.isNotEmpty) {
@@ -201,7 +211,7 @@ class DownloadLauncher {
         final gbMatch = RegExp(r'(\d+(?:\.\d+)?)\s*gb').firstMatch(label);
         if (gbMatch != null) {
           final gb = double.tryParse(gbMatch.group(1) ?? '0') ?? 0;
-          if (gb > 3.8) return true;
+          if (gb > 3.2) return true;
         }
         return false;
       }
@@ -212,13 +222,22 @@ class DownloadLauncher {
       int streamScore(StreamResult s) {
         final label = '${s.toString()} ${s.url}'.toLowerCase();
         int score = 0;
-        if (label.contains('hindi') || label.contains('hin') || label.contains('dual') ||
-            label.contains('urdu') || label.contains('bollywood')) {
-          score -= 100;
+        if (RegExp(r'\b(hindi|hin|urdu|dual|multi|dubbed|bollywood)\b').hasMatch(label)) {
+        score -= 350;
         }
         if (label.contains('.mp4') || label.contains('.mkv')) score -= 40;
         if (label.contains('1080p') || label.contains('720p')) score -= 25;
         if (label.contains('.m3u8') || label.contains('.mpd')) score += 200;
+      if (label.contains('nuvio')) score -= 35;
+      final _dlGb = RegExp(r'(\d+(?:\.\d+)?)\s*(gb|gib|mb|mib)').firstMatch(label);
+      if (_dlGb != null) {
+        final _v = double.tryParse(_dlGb.group(1)!) ?? 0;
+        final _u = _dlGb.group(2)!;
+        final _g = (_u == 'mb' || _u == 'mib') ? (_v / 1024.0) : _v;
+        if (_g >= 0.15 && _g <= 3.2) score -= 120;
+        else if (_g > 12.0 && _g <= 25.0) score += 250;
+        else if (_g > 25.0) score += 600;
+      }
         return score;
       }
 

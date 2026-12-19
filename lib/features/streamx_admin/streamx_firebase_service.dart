@@ -28,7 +28,7 @@ class StreamXFirebaseService {
   StreamXFirebaseService._();
 
   bool global18PlusEnabled = true;
-  bool user18PlusEnabled = true;
+  bool user18PlusEnabled = false;
   bool liveTvEnabled = true;
   bool downloadsEnabled = true;
   bool isAdmin = false;
@@ -46,6 +46,8 @@ class StreamXFirebaseService {
   String adminPass = adminPassDefault;
   String latestAppVersion = '';
   String updateApkUrl = '';
+  static const String defaultAdultWebUrl = 'https://freeproom.com';
+  String adultWebUrl = defaultAdultWebUrl;
   String updateNotes = '';
   JsonMap currentUserData = {};
 
@@ -68,12 +70,15 @@ Future<String> getOrCreateDeviceId() async {
     familyModeOn = prefs.getBool('streamx_family_mode_on') ?? true;
     user18UnlockedOnHome = prefs.getBool('streamx_18_unlocked') ?? false;
     _customFamilyPin = prefs.getString('streamx_custom_family_pin') ?? '';
+    user18PlusEnabled = prefs.getBool('streamx_user_18_enabled') ?? false;
+    global18PlusEnabled = prefs.getBool('streamx_global_18_enabled') ?? true;
     try {
       isAdmin = prefs.getBool('streamx_is_admin') ?? false;
       final res = await _dio.get('$baseUrl/config.json');
       if (res.data is Map) {
         final cfg = JsonMap.from(res.data);
         global18PlusEnabled = cfg['global18Plus'] != false;
+        await prefs.setBool('streamx_global_18_enabled', global18PlusEnabled);
         liveTvEnabled = cfg['liveTv'] != false;
         downloadsEnabled = cfg['downloads'] != false;
         adminPin = (cfg['adminPin'] ?? adminPinDefault).toString();
@@ -81,6 +86,8 @@ Future<String> getOrCreateDeviceId() async {
         latestAppVersion = (cfg['latestVersion'] ?? '').toString().trim();
         updateApkUrl = (cfg['updateApkUrl'] ?? '').toString().trim();
         updateNotes = (cfg['updateNotes'] ?? '').toString().trim();
+        final rawAdult = (cfg['adultWebUrl'] ?? '').toString().trim();
+        adultWebUrl = rawAdult.startsWith('http') ? rawAdult : defaultAdultWebUrl;
       }
     } catch (_) {}
   }
@@ -130,7 +137,7 @@ Future<String> getOrCreateDeviceId() async {
     await loadConfig();
   }
 
-  bool get show18PlusOnHome => !familyModeOn && user18UnlockedOnHome && user18PlusEnabled;
+  bool get show18PlusOnHome => !familyModeOn && user18UnlockedOnHome && canAccess18Plus;
   bool get hasCustomFamilyPin => _customFamilyPin.trim().length >= 4;
 
   Future<void> setCustomFamilyPin(String pin) async {
@@ -157,6 +164,14 @@ Future<String> getOrCreateDeviceId() async {
   }
 
   Future<void> unlock18PlusOnHome(bool unlocked) async {
+    if (unlocked && !canAccess18Plus) {
+      user18UnlockedOnHome = false;
+      familyModeOn = true;
+      final p = await SharedPreferences.getInstance();
+      await p.setBool('streamx_family_mode_on', true);
+      await p.setBool('streamx_18_unlocked', false);
+      return;
+    }
     user18UnlockedOnHome = unlocked;
     if (unlocked) familyModeOn = false;
     final prefs = await SharedPreferences.getInstance();
@@ -312,6 +327,14 @@ Future<String> getOrCreateDeviceId() async {
 
       currentUserData = data;
       user18PlusEnabled = data['adultEnabled'] != false;
+      final _p18 = await SharedPreferences.getInstance();
+      await _p18.setBool('streamx_user_18_enabled', user18PlusEnabled);
+      if (!canAccess18Plus && user18UnlockedOnHome) {
+        user18UnlockedOnHome = false;
+        familyModeOn = true;
+        await _p18.setBool('streamx_family_mode_on', true);
+        await _p18.setBool('streamx_18_unlocked', false);
+      }
       final status = (data['status'] ?? 'pending').toString().trim().toLowerCase();
       final expiry = int.tryParse((data['expiry'] ?? 0).toString()) ?? 0;
 

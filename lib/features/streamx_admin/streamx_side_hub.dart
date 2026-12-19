@@ -1,3 +1,4 @@
+import 'package:url_launcher/url_launcher.dart';
 import 'dart:async';
 import 'streamx_firebase_service.dart';
 // ignore_for_file: deprecated_member_use, use_build_context_synchronously, unused_import
@@ -42,10 +43,10 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
   List<DynMap> _msgs = [];
 
   final List<StrMap> _channels = [
-    {'name': 'Geo News Live', 'cat': 'Pakistan', 'url': 'https://jk3lz82elw79-hls-live.5centscdn.com/geonews/d0dbe915091d400bd8ee7f27f0791303.sdp/playlist.m3u8', 'backup': 'https://live-hls-web-aje.getaj.net/AJE/index.m3u8'},
-    {'name': 'ARY News Live', 'cat': 'Pakistan', 'url': 'https://arynews.live/hls/arynews.m3u8', 'backup': 'https://humnews.live/hls/humnews.m3u8'},
-    {'name': 'Hum News Live', 'cat': 'Pakistan', 'url': 'https://humnews.live/hls/humnews.m3u8'},
-    {'name': 'Madani Channel', 'cat': 'Pakistan', 'url': 'https://streaming.madanichannel.tv/static/streaming-playlists/hls/d3e49b76-ac06-4689-a641-9200445b647f/master.m3u8'},
+    {'name': 'HarPal Geo HD', 'cat': 'Pakistan', 'url': 'https://jk3lz82elw79-hls-live.5centscdn.com/harPalGeo/955ad3298db330b5ee880c2c9e6f23a0.sdp/playlist.m3u8'},
+    {'name': 'ARY News Live', 'cat': 'Pakistan', 'url': 'https://cdn07lhr.tamashaweb.com:8087/jazzauth/vsat-arynews-abr/live/vsat-arynews-H/chunks_dvr_timeshift-0-3600.m3u8'},
+    {'name': '92 News HD', 'cat': 'Pakistan', 'url': 'http://92news.vdn.dstreamone.net/92newshd/92hd/playlist.m3u8'},
+    {'name': 'Madani Channel Urdu', 'cat': 'Pakistan', 'url': 'https://streaming.madanichannel.tv/static/streaming-playlists/hls/b9790f10-cb0d-4e30-82bf-84a756234e58/master.m3u8'},
     {'name': 'Makkah Live 24/7', 'cat': 'Saudi Arabia', 'url': 'https://cdn-globecast.akamaized.net/live/eds/saudi_quran/hls_roku/index.m3u8'},
     {'name': 'Madinah Live 24/7', 'cat': 'Saudi Arabia', 'url': 'https://cdn-globecast.akamaized.net/live/eds/saudi_sunnah/hls_roku/index.m3u8'},
     {'name': 'Aaj Tak India', 'cat': 'India', 'url': 'https://aajtaklive-amd.akamaized.net/hls/live/2014416/aajtak/aajtaklive/live_720p/chunks.m3u8'},
@@ -56,9 +57,9 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
     {'name': 'Red Bull TV Sports', 'cat': 'Sports', 'url': 'https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8'},
     {'name': 'Kids Cartoons 24/7', 'cat': 'Kids', 'url': 'https://streams2.sofast.tv/ptnr-yupptv/title-BABY-SHARK-TV-ENG_yupptv/v1/master/611d79b11b77e2f571934fd80ca1413453772ac7/c8d16117-783e-4631-b504-39e74595289b/manifest.m3u8'},
     {'name': 'Bollywood Hits FM', 'cat': 'Music', 'url': 'https://stream.zeno.fm/0r0xa792kwzuv'},
-    {'name': 'PTV Sports HD', 'cat': 'Sports', 'url': 'https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8', 'backup': 'https://d35j504z0x2vu2.cloudfront.net/v1/master/0bc8e8376bd8417a1b6761138aa41c26c7309312/bollywood-hd/manifest.m3u8'},
-    {'name': 'A Sports HD', 'cat': 'Sports', 'url': 'https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8'},
-    {'name': 'Hum TV HD', 'cat': 'Pakistan', 'url': 'https://humnews.live/hls/humnews.m3u8'},
+    {'name': 'PTV Sports HD', 'cat': 'Sports', 'url': 'http://103.250.28.74:8000/play/a019/index.m3u8'},
+    {'name': 'PK Sports HD', 'cat': 'Sports', 'url': 'https://lbgo.bozztv.com/ssh101/ssh101/pksportshd/playlist.m3u8'},
+    {'name': 'Hum TV HD', 'cat': 'Pakistan', 'url': 'https://g4wlkwx8l23a-hls-live.5centscdn.com/HUM/271ddf829afeece44d8732757fba1a66.sdp/playlist_dvr.m3u8'},
     {'name': 'Punjabi & Qawwali Radio', 'cat': 'Music', 'url': 'https://stream.zeno.fm/f3wvbbqmdg8uv'},
   ];
 
@@ -103,7 +104,7 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
     final playlists = <String, String>{
       'Pakistan': 'https://iptv-org.github.io/iptv/countries/pk.m3u',
       'Pak & Urdu Live': 'https://iptv-org.github.io/iptv/languages/urd.m3u',
-      'PTV & Live Sports': 'https://rbmn-live.akamaized.net/hls/live/590964/BoRB-AT/master.m3u8',
+      'PTV & Live Sports': 'https://iptv-org.github.io/iptv/categories/sports.m3u',
       'India & Hindi': 'https://iptv-org.github.io/iptv/countries/in.m3u',
       'Hindi Live': 'https://iptv-org.github.io/iptv/languages/hin.m3u',
       'Kids & Cartoons': 'https://iptv-org.github.io/iptv/categories/kids.m3u',
@@ -128,6 +129,8 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
             .timeout(const Duration(seconds: 9));
         final lines = (r.data ?? '').split('\n');
         String? curName;
+          String? curUa;
+          String? curRef;
         int added = 0;
         final maxPerList = entry.key == 'All World' ? 120 : 60;
         for (final raw in lines) {
@@ -135,13 +138,32 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
           if (line.startsWith('#EXTINF:')) {
             final idx = line.lastIndexOf(',');
             curName = idx != -1 ? line.substring(idx + 1).trim() : 'Live TV';
+            curUa = null;
+            curRef = null;
+          } else if (line.toLowerCase().startsWith('#extvlcopt:http-user-agent=')) {
+            curUa = line.substring('#extvlcopt:http-user-agent='.length).trim();
+          } else if (line.toLowerCase().startsWith('#extvlcopt:http-referrer=')) {
+            curRef = line.substring('#extvlcopt:http-referrer='.length).trim();
+          } else if (line.toLowerCase().startsWith('#extvlcopt:http-referer=')) {
+            curRef = line.substring('#extvlcopt:http-referer='.length).trim();
           } else if (line.startsWith('http') && curName != null) {
             final lowUrl = line.toLowerCase();
           if (!lowUrl.endsWith('.html') && !lowUrl.endsWith('.php') && !lowUrl.contains('youtube.com') && seenUrls.add(line)) {
-              final ei = _channels.indexWhere((e) => (e['name'] ?? '').toLowerCase() == curName!.toLowerCase()); if (ei != -1 && (_channels[ei]['backup'] ?? '').isEmpty) { _channels[ei] = {..._channels[ei], 'backup': line}; } else { _channels.add({'name': curName, 'cat': entry.key, 'url': line}); }
+              final _ua = curUa ?? '';
+              final _rf = curRef ?? '';
+              final ei = _channels.indexWhere((e) => (e['name'] ?? '').toLowerCase() == curName!.toLowerCase());
+              if (ei != -1) {
+                if ((_channels[ei]['backup'] ?? '').isEmpty) {
+                  _channels[ei] = {..._channels[ei], 'backup': line, if (_ua.isNotEmpty) 'bua': _ua, if (_rf.isNotEmpty) 'bref': _rf};
+                }
+              } else {
+                _channels.add({'name': curName, 'cat': entry.key, 'url': line, if (_ua.isNotEmpty) 'ua': _ua, if (_rf.isNotEmpty) 'ref': _rf});
+              }
               added++;
             }
             curName = null;
+            curUa = null;
+            curRef = null;
             if (added >= maxPerList) break;
           }
         }
@@ -196,10 +218,15 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
       return;
     }
 
-    final ctrl = VlcPlayerController(
-      mediaSource: VlcMediaSource(uri: uri, isLive: true),
-      autoPlay: true,
-    );
+    final _tvHdr = <String, String>{};
+      final _chUa = (ch['ua'] ?? '').trim();
+      final _chRf = (ch['ref'] ?? '').trim();
+      _tvHdr['User-Agent'] = _chUa.isNotEmpty ? _chUa : 'Mozilla/5.0 (Linux; Android 13) AppleWebKit/537.36 Chrome/120.0 Mobile Safari/537.36';
+      if (_chRf.isNotEmpty) _tvHdr['Referer'] = _chRf;
+      final ctrl = VlcPlayerController(
+        mediaSource: VlcMediaSource(uri: uri, isLive: true, httpHeaders: _tvHdr),
+        autoPlay: true,
+      );
 
     void listener() {
       if (!mounted || _vlc != ctrl) return;
@@ -214,7 +241,7 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
         }
       } else if (v.hasError) {
         _tvTimeoutTimer?.cancel();
-                final bak = (ch['backup'] ?? '').trim(); if (bak.isNotEmpty && bak != rawUrl) { _play({'name': ch['name'] ?? 'Live', 'cat': ch['cat'] ?? 'Live', 'url': bak}); return; } if (_tvStatus != 'error') { setState(() { _tvStatus = 'error'; _tvErrorReason = _classifyTvError(rawUrl, v); }); }
+                final bak = (ch['backup'] ?? '').trim(); if (bak.isNotEmpty && bak != rawUrl) { _play({'name': ch['name'] ?? 'Live', 'cat': ch['cat'] ?? 'Live', 'url': bak, 'ua': ch['bua'] ?? '', 'ref': ch['bref'] ?? ''}); return; } if (_tvStatus != 'error') { setState(() { _tvStatus = 'error'; _tvErrorReason = _classifyTvError(rawUrl, v); }); }
       }
     }
 
@@ -289,6 +316,39 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
     } catch (_) {}
   }
 
+  Future<void> _showAdmin18LockDialog() async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: const Color(0xFF1A1A24),
+        title: const Text('18+ Option Locked', style: TextStyle(color: Colors.white)),
+        content: const Text(
+          'Your 18+ option is locked by Admin.\n'
+          'Please contact Admin / Support Team to enable it.\n\n'
+          'Support: 03296242076',
+          style: TextStyle(color: Colors.white70),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Close')),
+          TextButton.icon(
+            onPressed: () { launchUrl(Uri.parse('tel:03296242076'), mode: LaunchMode.externalApplication); },
+            icon: const Icon(Icons.call),
+            label: const Text('Call'),
+          ),
+          TextButton.icon(
+            onPressed: () {
+              final msg = Uri.encodeComponent('Assalam-o-Alaikum! Mera StreamX Prime 18+ option band hai, baraye meharbani enable kar dein.');
+              launchUrl(Uri.parse('https://wa.me/${StreamXFirebaseService.supportWhatsapp}?text=$msg'), mode: LaunchMode.externalApplication);
+            },
+            icon: const Icon(Icons.chat),
+            label: const Text('WhatsApp'),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> _handleFamilyToggle(bool val) async {
     final fb = StreamXFirebaseService.instance;
     if (val) {
@@ -296,6 +356,10 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
       await fb.unlock18PlusOnHome(false);
       if (mounted) setState(() => _showInlinePin = false);
       _refreshHome();
+      return;
+    }
+    if (!fb.canAccess18Plus) {
+      await _showAdmin18LockDialog();
       return;
     }
     if (mounted) {
@@ -308,6 +372,12 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
 
   Future<void> _submitInlinePin() async {
     final fb = StreamXFirebaseService.instance;
+    if (!fb.canAccess18Plus) {
+      if (mounted) setState(() => _showInlinePin = false);
+      _inlinePinCtrl.clear();
+      await _showAdmin18LockDialog();
+      return;
+    }
     final entered = _inlinePinCtrl.text.trim();
     if (entered.length < 4) return;
     if (!fb.hasCustomFamilyPin) {
@@ -499,11 +569,9 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
                                         ),
                                         onPressed: () {
                                           if (!fb.canAccess18Plus) {
-                                            ScaffoldMessenger.of(context).showSnackBar(
-                                              const SnackBar(content: Text('18+ VIP disabled by Admin for this account')),
-                                            );
-                                            return;
-                                          }
+      _showAdmin18LockDialog();
+      return;
+    }
                                           fb.unlock18PlusOnHome(!fb.show18PlusOnHome);
                                           _refreshHome();
                                           setState(() => _menuOpen = false);

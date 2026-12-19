@@ -1100,6 +1100,39 @@ class _StreamXAdminDashboardScreenState extends State<StreamXAdminDashboardScree
                         value: _editAdult,
                         onChanged: (v) => setState(() => _editAdult = v),
                       ),
+                      SizedBox(
+                        width: double.infinity,
+                        child: OutlinedButton.icon(
+                          style: OutlinedButton.styleFrom(
+                            side: const BorderSide(color: Color(0xFF25D366)),
+                            foregroundColor: const Color(0xFF25D366),
+                          ),
+                          onPressed: () {
+                            final u = _users[_editId];
+                            final uname = (u?['name'] ?? _editId ?? 'Customer').toString().trim();
+                            final days = int.tryParse(_daysCtrl.text.trim()) ?? 30;
+                            final now = DateTime.now();
+                            final exp = now.add(Duration(days: days));
+                            String f(DateTime d) => '${d.day.toString().padLeft(2, '0')}-${d.month.toString().padLeft(2, '0')}-${d.year}';
+                            final msg = Uri.encodeComponent(
+                              'Assalam-o-Alaikum $uname!\n'
+                              'Aap ka *StreamX Prime* account active ho gaya hai.\n'
+                              'Active Date: ${f(now)}\n'
+                              'Expiry Date: ${f(exp)} ($days Days)\n'
+                              'Aap ka bohat shukriya, app enjoy karein!\n'
+                              'Support: 03296242076',
+                            );
+                            final ph = (u?['phone'] ?? '').toString().replaceAll(RegExp(r'\D'), '');
+                            final url = ph.length >= 10
+                                ? 'https://wa.me/${ph.startsWith('0') ? '92${ph.substring(1)}' : ph}?text=$msg'
+                                : 'https://wa.me/?text=$msg';
+                            launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+                          },
+                          icon: const Icon(Icons.chat, size: 18),
+                          label: const Text('Send Activation Msg (WhatsApp)', style: TextStyle(fontWeight: FontWeight.bold)),
+                        ),
+                      ),
+                      const SizedBox(height: 6),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.end,
                         children: [
