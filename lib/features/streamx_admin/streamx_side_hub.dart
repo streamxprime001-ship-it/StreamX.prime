@@ -339,7 +339,7 @@ class _StreamXSideHubOverlayState extends ConsumerState<StreamXSideHubOverlay> w
           TextButton.icon(
             onPressed: () {
               final msg = Uri.encodeComponent('Assalam-o-Alaikum! Mera StreamX Prime 18+ option band hai, baraye meharbani enable kar dein.');
-              launchUrl(Uri.parse('https://wa.me/${StreamXFirebaseService.supportWhatsapp}?text=$msg'), mode: LaunchMode.externalApplication);
+              launchUrl(Uri.parse('https://wa.me/923296242076?text=$msg'), mode: LaunchMode.externalApplication);
             },
             icon: const Icon(Icons.chat),
             label: const Text('WhatsApp'),
